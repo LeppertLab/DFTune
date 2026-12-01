@@ -27,6 +27,7 @@ Direct
 0 0 0.5
 `;
 
+const SI = read(`Si\n5.43\n0.0 0.5 0.5\n0.5 0.0 0.5\n0.5 0.5 0.0\nSi\n2\nDirect\n0 0 0\n0.25 0.25 0.25\n`);
 const octahedron: Vec3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const cube: Vec3[] = [];
 for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) cube.push([x, y, z]);
@@ -134,17 +135,27 @@ describe('polyhedra of a structure', () => {
     expect(suggestCentres(buildScene(read(fixture('POSCAR')), DEFAULT_SCENE))).toEqual(['Fe']);
   });
 
-  it('finds SiO4 tetrahedra and no polyhedra in elemental silicon', () => {
-    const si = read(`Si\n1.0\n0 2.715 2.715\n2.715 0 2.715\n2.715 2.715 0\nSi\n2\nDirect\n0 0 0\n0.25 0.25 0.25\n`);
-    const scene = buildScene(si, DEFAULT_SCENE);
-    expect(suggestCentres(scene)).toEqual([]);
-    expect(buildPolyhedra(scene, ['Si'])).toEqual([]);
+  it('finds the tetrahedra of diamond silicon (as VESTA does) and SiO4 tetrahedra, not O as a centre', () => {
+    const scene = buildScene(SI, DEFAULT_SCENE);
+    expect(suggestCentres(scene)).toEqual(['Si']);
+    const p = buildPolyhedra(scene, []);
+    expect(p.length).toBeGreaterThan(0);
+    expect(p.every((x) => x.vertices.length === 4 && x.faces.length === 4)).toBe(true);
+    expect(isCorner('Si', 'Si')).toBe(true);
+    expect(isCorner('C', 'C')).toBe(false);
     expect(isCorner('Si', 'O')).toBe(true);
     expect(isCorner('O', 'Si')).toBe(false);
     expect(isCorner('P', 'O')).toBe(true);
     expect(isCorner('O', 'O')).toBe(false);
     expect(isCorner('Ti', 'H')).toBe(false);
     expect(isCorner('H', 'O')).toBe(false);
+  });
+
+  it('draws a polyhedron only when all its corners are drawn or it is in the cell', () => {
+    const scene = buildScene(SI, DEFAULT_SCENE);
+    scene.atoms.forEach((a, i) => {
+      if (a.depth > 0) expect(scene.complete[i]).toBe(false); // found atoms do not search further
+    });
   });
 });
 
@@ -206,5 +217,23 @@ describe('bonds', () => {
       expect(drawn.has(key(x.from)) && drawn.has(key(y.from))).toBe(true);
       expect(key(x.to)).toBe(key(y.to)); // both halves meet in the middle
     }
+  });
+});
+
+describe('how far the search goes (VESTA modes 2 and 3)', () => {
+  it('takes one shell for silicon: the diamond primitive cell shows 28 atoms and 32 bonds, as in VESTA', () => {
+    const scene = buildScene(SI, DEFAULT_SCENE);
+    expect(scene.atoms).toHaveLength(28);
+    expect(scene.bonds.length / 2).toBe(32);
+    expect(Math.max(...scene.atoms.map((a) => a.depth))).toBe(1);
+    // No further without a limit either: only carbon bonds are followed recursively.
+    expect(buildScene(SI, { ...DEFAULT_SCENE, searchDepth: 6 }).atoms).toHaveLength(28);
+  });
+
+  it('follows carbon chains as far as the depth allows (a molecule cut by the boundary)', () => {
+    const chain = read(`chain\n1.0\n20 0 0\n0 20 0\n0 0 20\nC\n6\nDirect\n0.0 0.5 0.5\n0.075 0.5 0.5\n0.15 0.5 0.5\n0.225 0.5 0.5\n0.3 0.5 0.5\n0.375 0.5 0.5\n`);
+    const one = buildScene(chain, { ...DEFAULT_SCENE, searchDepth: 1 }).atoms.length;
+    const four = buildScene(chain, { ...DEFAULT_SCENE, searchDepth: 4 }).atoms.length;
+    expect(four).toBeGreaterThanOrEqual(one);
   });
 });

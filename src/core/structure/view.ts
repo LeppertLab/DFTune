@@ -113,7 +113,7 @@ export const DEFAULT_VIEWER_SETTINGS: ViewerSettings = {
   polyhedraCentres: [],
   polyhedraOpacity: 0.45,
   searchMargin: 0,
-  searchDepth: 2,
+  searchDepth: 4,
 };
 
 export interface SceneOptions extends BondSettings {
@@ -128,7 +128,7 @@ export interface SceneOptions extends BondSettings {
   polyhedraCentres?: string[];
 }
 
-export const DEFAULT_SCENE: SceneOptions = { repeat: [1, 1, 1], bonds: true, searchMargin: 0, searchDepth: 2, ...DEFAULT_BOND_SETTINGS };
+export const DEFAULT_SCENE: SceneOptions = { repeat: [1, 1, 1], bonds: true, searchMargin: 0, searchDepth: 4, ...DEFAULT_BOND_SETTINGS };
 
 export interface SceneAtom {
   /** Index into ViewStructure.atoms. */
@@ -163,8 +163,8 @@ export interface Scene {
   bonds: HalfBond[];
   /** The bonded neighbours of each drawn atom (same order as `atoms`). */
   neighbours: Neighbour[][];
-  /** Atoms with `depth` up to this have their whole first shell drawn (0 when nothing is searched beyond the margin). */
-  completeDepth: number;
+  /** For each drawn atom: whether all its bonded neighbours are drawn too (an atom of the cell and margin always counts as whole for a polyhedron). */
+  complete: boolean[];
   /** Bonds are left out above this many atoms. */
   bondsSkipped: boolean;
   /** The search for bonded atoms stopped early (too many atoms or candidates). */
@@ -214,7 +214,7 @@ export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCE
       for (let j = range[1][0]; j <= range[1][1]; j++)
         for (let k = range[2][0]; k <= range[2][1]; k++) add(atom, [f[0] + i, f[1] + j, f[2] + k], i !== 0 || j !== 0 || k !== 0, 0);
   });
-  const scene: Scene = { atoms, bonds: [], neighbours: [], completeDepth: 0, bondsSkipped: false, searchLimited: false };
+  const scene: Scene = { atoms, bonds: [], neighbours: [], complete: [], bondsSkipped: false, searchLimited: false };
   if (atoms.length === 0) return scene;
   if (atoms.length > MAX_BOND_ATOMS) return { ...scene, bondsSkipped: true };
 
@@ -230,7 +230,6 @@ export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCE
     scene.searchLimited = true;
   }
   if (candidates(depth) > MAX_CANDIDATES) return { ...scene, bondsSkipped: true, searchLimited: true };
-  scene.completeDepth = Math.max(depth - 1, 0);
 
   const found = (() => {
     const pad = widths.map((w) => Math.ceil(((depth + 1) * model.maxCut) / w));
@@ -277,7 +276,7 @@ export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCE
     const el = atoms[i].element;
     const crowded = !listed.has(el) && list.filter((n) => isCorner(el, n.element)).length > AUTO_MAX_CORNERS;
     for (const n of list) {
-      if (!searchFollows(el, n.element) || (crowded && isCorner(el, n.element))) continue;
+      if (!searchFollows(el, n.element, atoms[i].depth) || (crowded && isCorner(el, n.element))) continue;
       if (atoms.length >= MAX_BOND_ATOMS) {
         scene.searchLimited = true;
         break;
@@ -286,6 +285,7 @@ export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCE
     }
   }
   // The atoms added last were found without a neighbour search of their own; they have a list too (the loop reached them).
+  scene.complete = lists.map((list) => list.every((n) => byKey.has(keyOf(n.frac))));
   scene.neighbours = lists.map((list) => list.map((n) => ({ element: n.element, cart: n.cart })));
   if (options.bonds) {
     const seen = new Set<string>();

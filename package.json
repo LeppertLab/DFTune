@@ -2,7 +2,7 @@
   "name": "dftune",
   "displayName": "DFTune",
   "description": "DFTune is a helper tool that helps with formatting, error checking, and adjusting of files related to first-principles codes, as well as a 3D structure viewer for coordinate files. The codes that are currently supported are VASP, Quantum ESPRESSO, BerkeleyGW, CASTEP, ABINIT, and MolGW. Works on remote hosts over SSH.",
-  "version": "4.3.0",
+  "version": "4.3.1",
   "publisher": "DaanHolleman",
   "icon": "images/icon.png",
   "license": "MIT",
@@ -503,10 +503,10 @@
         },
         "dftune.viewer.searchDepth": {
           "type": "integer",
-          "default": 2,
+          "default": 4,
           "minimum": 0,
           "maximum": 6,
-          "markdownDescription": "Structure viewer: how many shells of bonded atoms are added beyond the cell and its margin; each shell is the atoms bonded to the one before. 0 adds none. Polyhedra are drawn for atoms whose whole first shell is drawn."
+          "markdownDescription": "Structure viewer: how many bonds beyond the cell and its margin a search for the bonded atoms of carbon (molecules) goes. Every other atom of the cell pulls in its bonded atoms one shell only, and those search no further, as in VESTA's default. 0 adds no atoms outside the margin."
         },
         "dftune.format.groupByCategory": {
           "type": "boolean",

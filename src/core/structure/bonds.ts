@@ -25,8 +25,12 @@ export function bondable(a: string, b: string): boolean {
  */
 const ANIONS: Record<string, number> = { F: 3.98, O: 3.44, Cl: 3.16, N: 3.04, Br: 2.96, I: 2.66, S: 2.58, C: 2.55, Se: 2.55, P: 2.19, As: 2.18, Te: 2.1 };
 
+/** Elements whose own atoms are the corners of their polyhedra (the tetrahedra of diamond-type Si and Ge), as in VESTA's bond table. */
+const SELF_BONDED = new Set(['Si', 'Ge', 'B']);
+
 /** Whether `ligand` is a corner of a polyhedron around `centre`. */
 export function isCorner(centre: string, ligand: string): boolean {
+  if (centre === ligand) return SELF_BONDED.has(centre);
   const l = ANIONS[ligand];
   if (l === undefined || centre === 'H' || centre === 'D') return false;
   const c = ANIONS[centre];
@@ -37,13 +41,18 @@ export function isCorner(centre: string, ligand: string): boolean {
 export const AUTO_MAX_CORNERS = 8;
 
 /**
- * Whether the search for atoms outside the cell goes on from `from` to its bonded neighbour `to`. Like VESTA's
- * default for ionic bonds, it runs from a cation to its anions and not back: an anion on the cell face does not
- * pull in the cations outside it, which keeps the picture to the atoms that complete a polyhedron. Other pairs
- * (covalent bonds of a molecule, O–H, metal–metal) are followed both ways, as far as the search depth allows.
+ * Whether the search for atoms outside the cell goes on from `from` to its bonded neighbour `to`, found at `depth`
+ * bonds beyond the atoms of the cell and its margin (0 for those).
+ *
+ * This follows VESTA's default boundary modes. The atoms of the cell and margin pull in their bonded atoms, one shell
+ * (its mode 2): an ionic bond is followed from the cation to its anions and not back, so an anion on the cell face does
+ * not pull in the cations outside it. Only bonds of carbon are followed further (its mode 3, for molecules): from a
+ * carbon to all its neighbours, and from any atom to a carbon. A silicon, germanium or boron atom found at the edge
+ * does not pull in its own neighbours.
  */
-export function searchFollows(from: string, to: string): boolean {
-  return isCorner(from, to) || !isCorner(to, from);
+export function searchFollows(from: string, to: string, depth: number): boolean {
+  if (depth === 0) return isCorner(from, to) || !isCorner(to, from);
+  return from === 'C' || to === 'C';
 }
 
 export interface BondSettings {

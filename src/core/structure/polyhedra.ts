@@ -100,7 +100,7 @@ export function polyhedronOf(centre: number, element: string, corners: Vec3[]): 
 
 /**
  * Polyhedra for the drawn atoms whose whole first shell is known (the atoms inside the cell and its margin, and the
- * shells of the search that come before the last) and whose element is one of `centres` (empty: any element that
+ * atoms found by the search whose neighbours are all drawn) and whose element is one of `centres` (empty: any element that
  * suggestCentres names). The corners are the bonded neighbours that are anions to it, among them the ones across
  * the boundary.
  */
@@ -109,7 +109,7 @@ export function buildPolyhedra(scene: Scene, centres: readonly string[] = []): P
   const wanted = new Set(auto ? suggestCentres(scene) : centres);
   const out: Polyhedron[] = [];
   scene.atoms.forEach((a, i) => {
-    if (a.depth > scene.completeDepth || !wanted.has(a.element)) return;
+    if (!(a.depth === 0 || scene.complete[i]) || !wanted.has(a.element)) return;
     const corners = (scene.neighbours[i] ?? []).filter((n) => isCorner(a.element, n.element)).map((n) => n.cart);
     if (auto && corners.length > AUTO_MAX_CORNERS) return;
     const p = polyhedronOf(i, a.element, corners);
@@ -122,7 +122,7 @@ export function buildPolyhedra(scene: Scene, centres: readonly string[] = []): P
 export function suggestCentres(scene: Scene): string[] {
   const out: string[] = [];
   scene.atoms.forEach((a, i) => {
-    if (a.depth > scene.completeDepth || out.includes(a.element)) return;
+    if (!(a.depth === 0 || scene.complete[i]) || out.includes(a.element)) return;
     const n = (scene.neighbours[i] ?? []).filter((x) => isCorner(a.element, x.element)).length;
     if (n >= MIN_VERTICES && n <= AUTO_MAX_CORNERS) out.push(a.element);
   });

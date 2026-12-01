@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.1 (2026-12-01)
+
+### Fixed
+- **Structure viewer: far fewer atoms outside the cell, as in VESTA.** The search followed covalent bonds both ways and went on from every atom it found, so a diamond-Si cell grew two shells. VESTA's table makes only the bonds of carbon recursive; everything else (Si–Si included) pulls in one shell from the atoms inside the boundary and goes no further. Now the Si primitive cell shows 28 atoms and 32 bonds, as in VESTA, and carbon chains are still followed up to `searchDepth` (default 4).
+- Polyhedra are drawn only around atoms of the cell and its margin and found atoms whose neighbours are all drawn (before, found atoms could get a polyhedron with corners that were not drawn).
+- Diamond-type Si, Ge and B get their tetrahedra, as in VESTA's table.
+
 ## 4.3.0 (2026-12-01)
 
 ### Changed

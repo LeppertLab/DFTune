@@ -2,7 +2,7 @@
 // The INCAR text is the single source of truth: the webview never edits it directly,
 // it asks the extension to apply tag changes, and then receives the new text.
 
-import type { BgwChange, KpointsInfo, PoscarInfo, PotcarEntry, PseudoFile, QeChange, StructureFormat, TagChanges, TextEdit } from '../core';
+import type { BgwChange, KpointsInfo, PoscarInfo, PotcarEntry, PseudoFile, QeChange, StructureFormat, TagChanges, TextEdit, ViewerSettings } from '../core';
 
 export type ToWebview = {
   type: 'update';
@@ -33,6 +33,8 @@ export type ToWebviewStructure =
       format: StructureFormat;
       /** Species from the POTCAR next to a VASP 4 POSCAR, which names none itself. */
       speciesHint?: string[];
+      /** The `dftune.viewer.*` settings. */
+      settings?: ViewerSettings;
     }
   /** The cursor moved in the text editor: the viewer centres rotation on the atom of that line. */
   | { type: 'select-structure'; offset: number };

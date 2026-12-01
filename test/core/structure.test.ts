@@ -44,24 +44,42 @@ describe('readStructure', () => {
 });
 
 describe('buildScene', () => {
-  it('adds the images of atoms on the cell boundary', () => {
+  it('always draws the images of atoms on the cell boundary (margin 0 is inclusive)', () => {
     const s = read(fixture('POSCAR'), 'poscar');
-    expect(buildScene(s, { ...DEFAULT_SCENE, boundary: false, complete: false }).atoms).toHaveLength(14);
-    const scene = buildScene(s, { ...DEFAULT_SCENE, bonds: false, complete: false });
+    const scene = buildScene(s, { ...DEFAULT_SCENE, bonds: false, searchDepth: 0 });
     // The atom at the origin sits on all eight corners.
     expect(scene.atoms.filter((a) => a.atom === 0)).toHaveLength(8);
     expect(scene.atoms.filter((a) => !a.image)).toHaveLength(14);
+    expect(scene.atoms.every((a) => a.depth === 0 && !a.outside)).toBe(true);
+  });
+
+  it('starts the search from atoms within the margin, and adds the atoms bonded to them', () => {
+    const s = read(fixture('POSCAR'), 'poscar');
+    const none = buildScene(s, { ...DEFAULT_SCENE, searchDepth: 0 });
+    const one = buildScene(s, { ...DEFAULT_SCENE, searchDepth: 1 });
+    const two = buildScene(s, { ...DEFAULT_SCENE, searchDepth: 2 });
+    expect(one.atoms.length).toBeGreaterThan(none.atoms.length);
+    expect(two.atoms.length).toBeGreaterThan(one.atoms.length);
+    expect(one.atoms.filter((a) => a.depth === 0)).toHaveLength(none.atoms.length);
+    expect(Math.max(...two.atoms.map((a) => a.depth))).toBe(2);
+    // A wider margin pulls in atoms beyond the faces as starting atoms.
+    const wide = buildScene(s, { ...DEFAULT_SCENE, searchDepth: 0, searchMargin: 2.5 });
+    expect(wide.atoms.length).toBeGreaterThan(none.atoms.length);
+    expect(wide.atoms.every((a) => a.depth === 0)).toBe(true);
   });
 
   it('repeats the cell into a supercell', () => {
     const s = read(fixture('qe/si.scf.in'), 'qe');
-    expect(buildScene(s, { ...DEFAULT_SCENE, repeat: [2, 2, 2], boundary: false, complete: false }).atoms).toHaveLength(16);
+    const scene = buildScene(s, { ...DEFAULT_SCENE, repeat: [2, 2, 2], searchDepth: 0 });
+    expect(scene.atoms.filter((a) => a.frac.every((x) => x >= 0 && x < 2))).toHaveLength(16);
   });
 
   it('bonds every silicon atom to its four neighbours', () => {
     const s = read(fixture('qe/si.scf.in'), 'qe');
-    const scene = buildScene(s, { ...DEFAULT_SCENE, boundary: false, complete: false });
-    for (const atom of scene.atoms) {
+    const scene = buildScene(s, { ...DEFAULT_SCENE, searchDepth: 1 });
+    const inside = scene.atoms.filter((a) => a.depth === 0);
+    expect(inside.length).toBeGreaterThan(0);
+    for (const atom of inside) {
       const halves = scene.bonds.filter((b) => b.from === atom.cart);
       expect(halves).toHaveLength(4);
       for (const b of halves) {

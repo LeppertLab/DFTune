@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.2.0 (2026-12-01)
+
+Closer to VESTA's behaviour in the structure viewer.
+
+### Changed
+- **Atoms outside the cell are always drawn; there is no checkbox for them.** Atoms inside the cell and within `dftune.viewer.searchMargin` beyond each face (Å, inclusive) start a recursive search: the atoms bonded to them are added, then those bonded to those, for `dftune.viewer.searchDepth` shells (default 2). The old *Boundary atoms* option (faces only, one shell) is gone.
+- **Polyhedra are one checkbox**, off unless `dftune.viewer.polyhedra` is set. Which atoms get a polyhedron is a rule in the settings (`polyhedraCentres`; default: every element with three or more anion neighbours, corners being the more electronegative of O, F, Cl, Br, I, S, Se, Te, N, P, As, C and never H), instead of the element chips. Three corners now make a flat polygon (carbonate).
+- The viewer settings: `polyhedra`, `polyhedraCentres`, `polyhedraOpacity`, `bondTolerance`, `bondLengths` (per pair, `"Ti-O": 2.4` or `false`), `adaptiveBonds`, `searchMargin`, `searchDepth`.
+
+### Added
+- A metal that the radius rule leaves without any non-metal neighbour takes its nearest shell within 20 % of the limit (`adaptiveBonds`), so the A site of a halide perovskite (Cs–I just over the limit) gets its twelve halides. VESTA's own table also misses it.
+
 ## 4.1.0 (2026-12-01)
 
 ### Added

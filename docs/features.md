@@ -157,14 +157,15 @@ The table is generated with `node scripts/fetch-abinit-variables.mjs`, which rea
 *Open Structure Viewer* (the button in the editor title, or *Open With…*) shows the crystal structure of a POSCAR, CONTCAR or pw.x input in 3D, in the style of Crystal Toolkit:
 
 - Atoms in Jmol colours, sized by covalent radius, with the unit cell outline and an a/b/c axes indicator.
-- Bonds between atoms closer than the sum of their covalent radii (Cordero et al. 2008) plus a tolerance (0.45 Å by default, adjustable); no bonds between two metals.
-- Periodic images of atoms on the cell's faces, edges and corners, and supercells up to 6×6×6.
-- *Boundary atoms* also draws the atoms just outside the cell that are bonded to an atom inside it (one shell), so no bond stops at the cell wall and the atoms at the boundary have their whole coordination.
-- *Polyhedra*: a translucent coordination polyhedron (the convex hull of the bonded neighbours, with edges) around every atom of the elements you tick. Metals with four or more non-metal neighbours are ticked at first and underlined. Polyhedra at the cell boundary are complete because of the neighbours outside it. Between 4 and 16 corners; atoms of the same element are not corners. The opacity and the bond tolerance are sliders.
+- Bonds between atoms closer than the sum of their covalent radii (Cordero et al. 2008) plus a tolerance (0.45 Å by default; a slider in the viewer); no bonds between two metals. A metal that this rule leaves without any non-metal neighbour takes its nearest shell of non-metals when that is within 20 % of the limit (the A site of a halide perovskite, whose Cs–I distance is just over it, gets its twelve iodides). Single pairs can be set in the settings (`"Ti-O": 2.4`, or `false` for never).
+- **Atoms outside the cell.** The atoms inside the cell and within `dftune.viewer.searchMargin` beyond each face (Å, inclusive, 0 by default so atoms exactly on a face are drawn) start a search: the atoms bonded to them are added, then the atoms bonded to those, for `dftune.viewer.searchDepth` shells (2 by default). Bonds therefore never stop at the cell wall, and a molecule or polyhedron cut by the boundary is completed to that depth. There is no option to switch this off. Supercells up to 6×6×6.
+- **Polyhedra.** The *Polyhedra* checkbox (off unless `dftune.viewer.polyhedra` is set) draws a translucent coordination polyhedron, with edges, around every cation: the convex hull of the anions bonded to it (O, F, Cl, Br, I, S, Se, Te, N, P, As or C that is more electronegative than the centre; never H), three to sixteen corners. By default every element with at least three such neighbours gets one; `dftune.viewer.polyhedraCentres` limits that to a list. Polyhedra are drawn for atoms whose whole first shell is drawn, so those at the boundary are complete. The opacity is a slider.
 - Drag to rotate, right-drag to pan, scroll to zoom; buttons to look down a, b or c.
 - Hover an atom for its number, species and fractional and Cartesian coordinates; click it to select its line in the text editor.
 - The atom on the text cursor's line is the centre of rotation: moving the cursor to another atom glides the view over to it, keeping the angle and zoom you set. Editing that atom's coordinates (or the cell) moves the centre along with it.
 - The view follows the text as you edit it. A VASP 4 POSCAR takes its species from the POTCAR next to it.
+
+The `dftune.viewer.*` settings: `polyhedra`, `polyhedraCentres`, `polyhedraOpacity`, `bondTolerance`, `bondLengths`, `adaptiveBonds`, `searchMargin`, `searchDepth`.
 
 Everything is bundled (three.js), so it works offline over Remote-SSH like the builders.
 

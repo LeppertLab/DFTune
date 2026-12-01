@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { StructureFormat } from '../core';
+import { DEFAULT_VIEWER_SETTINGS, type StructureFormat, type ViewerSettings } from '../core';
 import { builderHtml } from './builderHtml';
 import { textColumn } from './incarEditor';
 import { findPotcar } from './inputs';
@@ -12,6 +12,30 @@ export function structureFormat(document: vscode.TextDocument): StructureFormat 
   if (document.languageId === 'qe') return 'qe';
   if (document.languageId === 'poscar') return 'poscar';
   return /^\s*&/m.test(document.getText().split('\n').find((l) => l.trim()) ?? '') ? 'qe' : 'poscar';
+}
+
+/** The `dftune.viewer.*` settings, with the defaults for what is missing or of the wrong type. */
+export function viewerSettings(uri?: vscode.Uri): ViewerSettings {
+  const c = vscode.workspace.getConfiguration('dftune.viewer', uri);
+  const d = DEFAULT_VIEWER_SETTINGS;
+  const number = (key: string, fallback: number, min: number, max: number) => {
+    const v = c.get<number>(key);
+    return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+  };
+  const lengths = c.get<Record<string, unknown>>('bondLengths');
+  const bondLengths: ViewerSettings['bondLengths'] = {};
+  for (const [k, v] of Object.entries(lengths && typeof lengths === 'object' ? lengths : {})) if (v === false || (typeof v === 'number' && v >= 0)) bondLengths[k] = v;
+  const centres = c.get<unknown>('polyhedraCentres');
+  return {
+    polyhedra: c.get<boolean>('polyhedra') ?? d.polyhedra,
+    polyhedraCentres: Array.isArray(centres) ? centres.filter((x): x is string => typeof x === 'string') : d.polyhedraCentres,
+    polyhedraOpacity: number('polyhedraOpacity', d.polyhedraOpacity, 0.1, 0.9),
+    bondTolerance: number('bondTolerance', d.bondTolerance, 0, 1.5),
+    bondLengths,
+    adaptiveBonds: c.get<boolean>('adaptiveBonds') ?? d.adaptiveBonds,
+    searchMargin: number('searchMargin', d.searchMargin, 0, 10),
+    searchDepth: Math.round(number('searchDepth', d.searchDepth, 0, 6)),
+  };
 }
 
 /**
@@ -41,7 +65,7 @@ export class StructureViewerProvider implements vscode.CustomTextEditorProvider 
         speciesHint = potcar?.info.map((e) => e.element ?? e.symbol);
       }
       if (mine !== latest) return;
-      const message: ToWebviewStructure = { type: 'update-structure', text: document.getText(), fileName: vscode.workspace.asRelativePath(document.uri), format, speciesHint };
+      const message: ToWebviewStructure = { type: 'update-structure', text: document.getText(), fileName: vscode.workspace.asRelativePath(document.uri), format, speciesHint, settings: viewerSettings(document.uri) };
       panel.webview.postMessage(message);
     };
     const select = (offset: number) => panel.webview.postMessage({ type: 'select-structure', offset } satisfies ToWebviewStructure);
@@ -49,6 +73,9 @@ export class StructureViewerProvider implements vscode.CustomTextEditorProvider 
     const disposables = [
       vscode.workspace.onDidChangeTextDocument((e) => {
         if (e.document.uri.toString() === document.uri.toString() && e.contentChanges.length) post();
+      }),
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration('dftune.viewer')) post();
       }),
       vscode.window.onDidChangeTextEditorSelection((e) => {
         if (same(e.textEditor.document) && e.selections.length) select(document.offsetAt(e.selections[0].active));

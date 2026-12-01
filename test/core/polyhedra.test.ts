@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildPolyhedra, convexHull, polyhedronOf, suggestCentres } from '../../src/core/structure/polyhedra';
+import { buildPolyhedra, convexHull, isCorner, polyhedronOf, suggestCentres } from '../../src/core/structure/polyhedra';
 import { buildScene, DEFAULT_SCENE, readStructure, type ViewStructure } from '../../src/core/structure/view';
 import type { Vec3 } from '../../src/core/poscar/parse';
 
@@ -69,61 +69,97 @@ describe('polyhedronOf', () => {
     expect(polyhedronOf(0, 'X', cube)!.triangles).toHaveLength(12);
   });
 
-  it('needs four to sixteen corners', () => {
-    expect(polyhedronOf(0, 'X', octahedron.slice(0, 3))).toBeUndefined();
+  it('needs three to sixteen corners', () => {
+    expect(polyhedronOf(0, 'X', octahedron.slice(0, 2))).toBeUndefined();
+    expect(polyhedronOf(0, 'X', octahedron.slice(0, 3))!.faces).toHaveLength(1); // a flat triangle, as for CO3
     expect(polyhedronOf(0, 'X', Array.from({ length: 17 }, (_, i) => [Math.cos(i), Math.sin(i), i % 3] as Vec3))).toBeUndefined();
   });
 });
 
 describe('polyhedra of a structure', () => {
   const s = read(PEROVSKITE);
+  const own = (scene: ReturnType<typeof buildScene>, centres: string[]) => buildPolyhedra(scene, centres).filter((p) => scene.atoms[p.centre].depth === 0);
 
   it('closes the octahedron across the cell boundary', () => {
     const scene = buildScene(s, DEFAULT_SCENE);
-    const ti = buildPolyhedra(scene, new Set(['Ti']));
     // Ti sits on all eight corners of the cell: each drawn copy has its own octahedron.
+    const ti = own(scene, ['Ti']);
     expect(ti).toHaveLength(8);
     for (const p of ti) {
       expect(p.vertices).toHaveLength(6);
       expect(p.faces).toHaveLength(8);
       expect(p.edges).toHaveLength(12);
     }
-    // Three of the six O lie outside the cell, and are drawn.
-    expect(scene.atoms.filter((a) => a.outside).length).toBeGreaterThanOrEqual(3);
+    // The O at the far faces are drawn as well, and so are atoms found from them.
+    expect(scene.atoms.some((a) => a.depth === 1)).toBe(true);
   });
 
-  it('gets the same polyhedron without drawing the outside atoms, which then are missing from the scene', () => {
-    const scene = buildScene(s, { ...DEFAULT_SCENE, complete: false, neighbours: true });
-    expect(scene.atoms.some((a) => a.outside)).toBe(false);
-    expect(buildPolyhedra(scene, new Set(['Ti']))[0].vertices).toHaveLength(6);
+  it('a depth of 0 draws only the atoms in the margin, and the polyhedra are still whole', () => {
+    const scene = buildScene(s, { ...DEFAULT_SCENE, searchDepth: 0 });
+    expect(scene.atoms.every((a) => a.depth === 0)).toBe(true);
+    expect(buildPolyhedra(scene, ['Ti'])[0].vertices).toHaveLength(6);
   });
 
   it('finds the cuboctahedron around Sr', () => {
-    const sr = buildPolyhedra(buildScene(s, DEFAULT_SCENE), new Set(['Sr']));
+    const sr = own(buildScene(s, DEFAULT_SCENE), ['Sr']);
     expect(sr).toHaveLength(1);
     expect(sr[0].vertices).toHaveLength(12);
     expect(sr[0].faces).toHaveLength(14);
   });
 
-  it('only adds atoms that are bonded to a drawn one, once each', () => {
+  it('draws polyhedra around the atoms found by the search while their shell is drawn', () => {
+    const two = buildScene(s, { ...DEFAULT_SCENE, searchDepth: 2 });
+    const three = buildScene(s, { ...DEFAULT_SCENE, searchDepth: 3 });
+    // Depth 2: only atoms in the box have their shell drawn (the Ti found from the face O are at depth 2).
+    expect(buildPolyhedra(two, ['Ti']).every((p) => two.atoms[p.centre].depth === 0)).toBe(true);
+    // Depth 3: those Ti have their shell drawn too.
+    expect(buildPolyhedra(three, ['Ti']).length).toBeGreaterThan(buildPolyhedra(two, ['Ti']).length);
+  });
+
+  it('only adds atoms bonded to a drawn one, once each', () => {
     const scene = buildScene(s, DEFAULT_SCENE);
     const keys = scene.atoms.map((a) => a.frac.map((x) => Math.round(x * 1e4)).join(','));
     expect(new Set(keys).size).toBe(keys.length);
-    const without = buildScene(s, { ...DEFAULT_SCENE, complete: false });
+    const without = buildScene(s, { ...DEFAULT_SCENE, searchDepth: 0 });
     expect(scene.atoms.length).toBeGreaterThan(without.atoms.length);
-    expect(scene.atoms.filter((a) => !a.outside)).toHaveLength(without.atoms.length);
+    expect(scene.atoms.filter((a) => a.depth === 0)).toHaveLength(without.atoms.length);
   });
 
-  it('suggests metals with four or more non-metal neighbours', () => {
+  it('suggests the elements with three or more anion neighbours', () => {
     expect(suggestCentres(buildScene(s, DEFAULT_SCENE))).toEqual(['Ti', 'Sr']);
     expect(suggestCentres(buildScene(read(fixture('POSCAR')), DEFAULT_SCENE))).toEqual(['Fe']);
   });
 
-  it('draws no polyhedron for a tetrahedral non-metal only when asked', () => {
+  it('finds SiO4 tetrahedra and no polyhedra in elemental silicon', () => {
     const si = read(`Si\n1.0\n0 2.715 2.715\n2.715 0 2.715\n2.715 2.715 0\nSi\n2\nDirect\n0 0 0\n0.25 0.25 0.25\n`);
     const scene = buildScene(si, DEFAULT_SCENE);
     expect(suggestCentres(scene)).toEqual([]);
-    // Same element on both sides: Si–Si corners are left out of a Si polyhedron.
-    expect(buildPolyhedra(scene, new Set(['Si']))).toEqual([]);
+    expect(buildPolyhedra(scene, ['Si'])).toEqual([]);
+    expect(isCorner('Si', 'O')).toBe(true);
+    expect(isCorner('O', 'Si')).toBe(false);
+    expect(isCorner('P', 'O')).toBe(true);
+    expect(isCorner('O', 'O')).toBe(false);
+    expect(isCorner('Ti', 'H')).toBe(false);
+    expect(isCorner('H', 'O')).toBe(false);
+  });
+});
+
+describe('the bond model', () => {
+  it('lets single pairs be set or switched off', () => {
+    const s = read(PEROVSKITE);
+    const off = buildScene(s, { ...DEFAULT_SCENE, bondLengths: { 'ti-o': false } });
+    expect(buildPolyhedra(off, ['Ti'])).toEqual([]);
+    const long = buildScene(s, { ...DEFAULT_SCENE, bondLengths: { 'O-Ti': 1.5 } });
+    expect(buildPolyhedra(long, ['Ti'])).toEqual([]); // the real Ti–O distance is 1.95 Å
+  });
+
+  it('gives a halide perovskite A site its twelve halides although Cs–I is above the radius limit', () => {
+    const cs = read(`CsPbI3\n1.0\n6.29 0 0\n0 6.29 0\n0 0 6.29\nCs Pb I\n1 1 3\nDirect\n0 0 0\n0.5 0.5 0.5\n0.5 0.5 0\n0.5 0 0.5\n0 0.5 0.5\n`);
+    const withIt = buildScene(cs, DEFAULT_SCENE);
+    const a = buildPolyhedra(withIt, ['Cs']).filter((p) => withIt.atoms[p.centre].depth === 0);
+    expect(a.length).toBeGreaterThan(0);
+    expect(a[0].vertices).toHaveLength(12);
+    const without = buildScene(cs, { ...DEFAULT_SCENE, adaptiveBonds: false });
+    expect(buildPolyhedra(without, ['Cs'])).toEqual([]);
   });
 });

@@ -4,7 +4,7 @@
 // that are drawn, across the cell boundary), so a polyhedron at the boundary is whole.
 
 import { cross, norm, type Vec3 } from '../poscar/parse';
-import { isNonMetal, type Scene } from './view';
+import type { Scene } from './view';
 
 export interface Polyhedron {
   /** Index into `scene.atoms` of the centre. */
@@ -20,8 +20,8 @@ export interface Polyhedron {
   edges: [number, number][];
 }
 
-/** Fewest and most corners of a polyhedron. */
-export const MIN_VERTICES = 4;
+/** Fewest and most corners of a polyhedron (three corners make a flat triangle, as for a carbonate). */
+export const MIN_VERTICES = 3;
 export const MAX_VERTICES = 16;
 const EPS = 1e-4;
 
@@ -96,26 +96,44 @@ export function polyhedronOf(centre: number, element: string, corners: Vec3[]): 
 }
 
 /**
- * Polyhedra for every drawn atom (inside the cell or its faces) whose element is one of `centres`. The corners are
- * its bonded neighbours of other elements, among them the ones across the boundary.
+ * The elements that can be the corners of a polyhedron, with their Pauling electronegativity: an atom is the centre
+ * of a polyhedron of these only when it is less electronegative (so S is the centre of SO₄ and not of a sulfide's
+ * metal, and P of PO₄). Hydrogen is neither.
  */
-export function buildPolyhedra(scene: Scene, centres: ReadonlySet<string>): Polyhedron[] {
+const ANIONS: Record<string, number> = { F: 3.98, O: 3.44, Cl: 3.16, N: 3.04, Br: 2.96, I: 2.66, S: 2.58, C: 2.55, Se: 2.55, P: 2.19, As: 2.18, Te: 2.1 };
+
+/** Whether `ligand` is a corner of a polyhedron around `centre`. */
+export function isCorner(centre: string, ligand: string): boolean {
+  const l = ANIONS[ligand];
+  if (l === undefined || centre === 'H' || centre === 'D') return false;
+  const c = ANIONS[centre];
+  return c === undefined || c < l;
+}
+
+/**
+ * Polyhedra for the drawn atoms whose whole first shell is known (the atoms inside the cell and its margin, and the
+ * shells of the search that come before the last) and whose element is one of `centres` (empty: any element that
+ * suggestCentres names). The corners are the bonded neighbours that are anions to it, among them the ones across
+ * the boundary.
+ */
+export function buildPolyhedra(scene: Scene, centres: readonly string[] = []): Polyhedron[] {
+  const wanted = new Set(centres.length ? centres : suggestCentres(scene));
   const out: Polyhedron[] = [];
   scene.atoms.forEach((a, i) => {
-    if (a.outside || !centres.has(a.element)) return;
-    const corners = (scene.neighbours[i] ?? []).filter((n) => n.element !== a.element).map((n) => n.cart);
+    if (a.depth > scene.completeDepth || !wanted.has(a.element)) return;
+    const corners = (scene.neighbours[i] ?? []).filter((n) => isCorner(a.element, n.element)).map((n) => n.cart);
     const p = polyhedronOf(i, a.element, corners);
     if (p) out.push(p);
   });
   return out;
 }
 
-/** The elements worth a polyhedron: metals with at least four non-metal neighbours. In order of appearance. */
+/** The elements worth a polyhedron: those with at least three anion neighbours somewhere, in order of appearance. */
 export function suggestCentres(scene: Scene): string[] {
   const out: string[] = [];
   scene.atoms.forEach((a, i) => {
-    if (a.outside || isNonMetal(a.element) || out.includes(a.element)) return;
-    if ((scene.neighbours[i] ?? []).filter((n) => isNonMetal(n.element)).length >= MIN_VERTICES) out.push(a.element);
+    if (a.depth > scene.completeDepth || out.includes(a.element)) return;
+    if ((scene.neighbours[i] ?? []).filter((n) => isCorner(a.element, n.element)).length >= MIN_VERTICES) out.push(a.element);
   });
   return out;
 }

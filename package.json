@@ -2,7 +2,7 @@
   "name": "dftune",
   "displayName": "DFTune",
   "description": "DFTune is a helper tool that helps with formatting, error checking, and adjusting of files related to first-principles codes, as well as a 3D structure viewer for coordinate files. The codes that are currently supported are VASP, Quantum ESPRESSO, BerkeleyGW, CASTEP, ABINIT, and MolGW. Works on remote hosts over SSH.",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "publisher": "DaanHolleman",
   "icon": "images/icon.png",
   "license": "MIT",
@@ -434,6 +434,63 @@
     "configuration": {
       "title": "DFTune",
       "properties": {
+        "dftune.viewer.polyhedra": {
+          "type": "boolean",
+          "default": false,
+          "description": "Structure viewer: draw coordination polyhedra when a viewer opens. The Polyhedra checkbox in the viewer switches them for that viewer."
+        },
+        "dftune.viewer.polyhedraCentres": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Structure viewer: the elements that get a polyhedron, e.g. `[\"Ti\", \"Sr\"]`. Empty chooses them: every element with at least three anion neighbours (O, F, Cl, Br, I, S, Se, Te, N, P, As or C that is more electronegative than it; never H). The corners are those neighbours."
+        },
+        "dftune.viewer.polyhedraOpacity": {
+          "type": "number",
+          "default": 0.45,
+          "minimum": 0.1,
+          "maximum": 0.9,
+          "description": "Structure viewer: opacity of the polyhedron faces."
+        },
+        "dftune.viewer.bondTolerance": {
+          "type": "number",
+          "default": 0.45,
+          "minimum": 0,
+          "maximum": 1.5,
+          "description": "Structure viewer: two atoms are bonded when they are closer than the sum of their covalent radii plus this (Å). A bond needs a non-metal. Bonds and polyhedra follow it."
+        },
+        "dftune.viewer.bondLengths": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "number",
+              "boolean"
+            ]
+          },
+          "default": {},
+          "markdownDescription": "Structure viewer: the longest bond of single element pairs in Å, in either order, e.g. `{ \"Ti-O\": 2.4, \"Fe-Fe\": 2.9, \"O-H\": false }`. `false` means the pair never bonds. A listed pair bonds even between two metals."
+        },
+        "dftune.viewer.adaptiveBonds": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Structure viewer: a metal that the radius rule leaves without any non-metal neighbour takes its nearest shell of non-metals when that shell is within 20 % of the limit (the A site of a halide perovskite, whose Cs–I distance is a little over it)."
+        },
+        "dftune.viewer.searchMargin": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 10,
+          "markdownDescription": "Structure viewer: atoms inside the cell and within this distance beyond each face (Å, inclusive: 0 keeps the atoms exactly on a face) are drawn and start the search for bonded atoms outside the cell."
+        },
+        "dftune.viewer.searchDepth": {
+          "type": "integer",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 6,
+          "markdownDescription": "Structure viewer: how many shells of bonded atoms are added beyond the cell and its margin; each shell is the atoms bonded to the one before. 0 adds none. Polyhedra are drawn for atoms whose whole first shell is drawn."
+        },
         "dftune.format.groupByCategory": {
           "type": "boolean",
           "default": true,

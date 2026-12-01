@@ -33,7 +33,7 @@ Errors are kept for what makes the code stop; anything softer is a warning. On t
 | Code | Files | Highlights |
 | --- | --- | --- |
 | **VASP** | INCAR, KPOINTS, POSCAR/CONTCAR, POTCAR (headers only) | ~600 known INCAR tags from the VASP wiki, 100 with typed fields; physics checks; the builder with presets for calculation type, functional, magnetism, smearing, van der Waals, accuracy and DFT+U |
-| **Quantum ESPRESSO** | pw.x, ph.x, dos.x, projwfc.x, bands.x, pp.x, plotband.x, plotrho.x, pw2bgw.x | variable tables of QE 7.4; the cell built the way QE builds it; pseudopotential files read; builders for the namelist programs |
+| **Quantum ESPRESSO** | pw.x, ph.x, dos.x, projwfc.x, bands.x, pp.x, plotband.x, plotrho.x, pw2bgw.x, epw.x | variable tables of QE 7.4; the cell built the way QE builds it; pseudopotential files read; builders for the namelist programs |
 | **BerkeleyGW** | epsilon, sigma, kernel, absorption, inteqp | all 332 keywords of BerkeleyGW 4.0; checks that follow the Fortran readers; a keyword builder; checks across the workflow files |
 | **CASTEP** | `.cell` and `.param` | the documented keywords and blocks; block rows checked; the cell and param files of one seed compared |
 | **ABINIT** | `.abi` | 1056 documented variables; multi-dataset aware checks of `natom`, `typat`, `znucl`, `xred` and the k-point variables; checked on 1339 test-suite inputs |

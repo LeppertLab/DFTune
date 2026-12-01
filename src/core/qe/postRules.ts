@@ -8,7 +8,7 @@ import type { Report } from './rules';
 import { checkPw2bgwAgainstPw } from './pw2bgwRules';
 import type { QeProgram } from './tags';
 
-const NAMELIST: Partial<Record<QeProgram, string>> = { dos: 'DOS', projwfc: 'PROJWFC', bands: 'BANDS', ph: 'INPUTPH', pw2bgw: 'INPUT_PW2BGW' };
+const NAMELIST: Partial<Record<QeProgram, string>> = { dos: 'DOS', projwfc: 'PROJWFC', bands: 'BANDS', ph: 'INPUTPH', pw2bgw: 'INPUT_PW2BGW', epw: 'INPUTEPW' };
 
 /** Directory spellings that mean the same: "./tmp/", "tmp" . */
 const dir = (d: string | undefined) => (d ?? '.').replace(/\/+$/, '').replace(/^\.\//, '') || '.';

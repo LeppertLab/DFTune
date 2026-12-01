@@ -1,10 +1,14 @@
 // Lookup of Quantum ESPRESSO input variables (generated from the 7.4 input definitions).
 
-import { QE_DEFS, QE_VERSION, type QeVarRow } from './tags.generated';
+import { EPW_DEFS } from './epw.generated';
+import { QE_DEFS as QE_PACKAGE_DEFS, QE_VERSION, type QeVarRow } from './tags.generated';
+
+/** The programs of the QE package plus EPW, whose table comes from its own generator. */
+const QE_DEFS: Record<string, { namelists: Record<string, Record<string, QeVarRow>>; cards: Record<string, string[]> }> = { ...QE_PACKAGE_DEFS, epw: EPW_DEFS };
 
 export { QE_VERSION };
 
-export type QeProgram = 'pw' | 'ph' | 'projwfc' | 'dos' | 'bands' | 'pp' | 'pw2bgw';
+export type QeProgram = 'pw' | 'ph' | 'projwfc' | 'dos' | 'bands' | 'pp' | 'pw2bgw' | 'epw';
 export type QeType = 'integer' | 'real' | 'logical' | 'character';
 
 export interface QeVar {
@@ -91,6 +95,8 @@ export function detectProgram(text: string): QeProgram | undefined {
       return 'dos';
     case 'BANDS':
       return 'bands';
+    case 'INPUTEPW':
+      return 'epw';
     case 'INPUT_PW2BGW':
       return 'pw2bgw';
     case 'INPUTPP':
@@ -101,4 +107,5 @@ export function detectProgram(text: string): QeProgram | undefined {
 }
 
 export const qeDocsUrl = (program: QeProgram) =>
+  program === 'epw' ? 'https://docs.epw-code.org/doc/Inputs.html' :
   `https://www.quantum-espresso.org/Doc/INPUT_${program === 'pw' ? 'PW' : program === 'ph' ? 'PH' : program === 'pw2bgw' ? 'pw2bgw' : program.toUpperCase()}.html`;

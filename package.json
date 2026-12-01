@@ -1,8 +1,8 @@
 {
   "name": "dftune",
   "displayName": "DFTune",
-  "description": "DFTune is a helper tool that helps with formatting, error checking, and adjusting of files related to first-principles codes, as well as a 3D structure viewer for coordinate files. The codes that are currently supported are VASP, Quantum ESPRESSO, BerkeleyGW, CASTEP, ABINIT, and MolGW. Works on remote hosts over SSH.",
-  "version": "4.5.0",
+  "description": "DFTune is a helper tool that helps with formatting, error checking, and adjusting of files related to first-principles codes, as well as a 3D structure viewer for coordinate files. The codes that are currently supported are VASP, Quantum ESPRESSO, BerkeleyGW, EPW, CASTEP, ABINIT, and MolGW. Works on remote hosts over SSH.",
+  "version": "5.0.0",
   "publisher": "DaanHolleman",
   "icon": "images/icon.png",
   "license": "MIT",
@@ -28,6 +28,7 @@
     "VASP",
     "Quantum ESPRESSO",
     "BerkeleyGW",
+    "EPW",
     "CASTEP",
     "ABINIT",
     "MolGW",
@@ -118,9 +119,12 @@
           "pp.in",
           "pw2bgw.in",
           "pw2bgw.inp",
+          "epw.in",
+          "epw*.in",
+          "*.epw.in",
           "*.phi"
         ],
-        "firstLine": "^\\s*&\\s*(?:[Cc][Oo][Nn][Tt][Rr][Oo][Ll]|[Ii][Nn][Pp][Uu][Tt][Pp][Hh]|[Pp][Rr][Oo][Jj][Ww][Ff][Cc]|[Dd][Oo][Ss]|[Bb][Aa][Nn][Dd][Ss]|[Ii][Nn][Pp][Uu][Tt][Pp][Pp]|[Pp][Ll][Oo][Tt]|[Ii][Nn][Pp][Uu][Tt]_[Pp][Ww]2[Bb][Gg][Ww])\\b",
+        "firstLine": "^\\s*&\\s*(?:[Cc][Oo][Nn][Tt][Rr][Oo][Ll]|[Ii][Nn][Pp][Uu][Tt][Pp][Hh]|[Pp][Rr][Oo][Jj][Ww][Ff][Cc]|[Dd][Oo][Ss]|[Bb][Aa][Nn][Dd][Ss]|[Ii][Nn][Pp][Uu][Tt][Pp][Pp]|[Pp][Ll][Oo][Tt]|[Ii][Nn][Pp][Uu][Tt]_[Pp][Ww]2[Bb][Gg][Ww]|[Ii][Nn][Pp][Uu][Tt][Ee][Pp][Ww])\\b",
         "configuration": "./qe-language-configuration.json"
       },
       {

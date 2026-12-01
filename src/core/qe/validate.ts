@@ -10,6 +10,7 @@ import type { QeDoc, QeEntry } from './parse';
 import { allVarNames, cardsOf, lookupVar, namelistsDefining, namelistsOf, type QeProgram, type QeVar } from './tags';
 import { automaticGrid, kpointsCard, setKpointsCard } from './kpoints';
 import { checkPh, checkPhAgainstPw } from './phRules';
+import { checkEpw, checkEpwAgainstPw } from './epwRules';
 import { checkPw2bgw } from './pw2bgwRules';
 import { checkPost, checkPostAgainstPw, checkPp } from './postRules';
 import { checkPseudos, type QeContext } from './pseudos';
@@ -86,6 +87,10 @@ export function validateQe(doc: QeDoc, program: QeProgram, ctx: QeContext = {}):
   if (program === 'ph') {
     checkPh(doc, report);
     if (ctx.pw) checkPhAgainstPw(doc, ctx.pw, report);
+  }
+  if (program === 'epw') {
+    checkEpw(doc, report);
+    if (ctx.pw) checkEpwAgainstPw(doc, ctx.pw, report);
   }
   if (program === 'pp') checkPp(doc, report);
   if (program === 'pw2bgw') {

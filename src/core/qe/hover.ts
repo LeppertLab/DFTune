@@ -23,7 +23,7 @@ export function varMarkdown(v: QeVar, program: QeProgram, current?: string): str
         .join('\n'),
     );
   }
-  parts.push(`[Quantum ESPRESSO documentation](${qeDocsUrl(program)})`);
+  parts.push(`[${program === 'epw' ? 'EPW' : 'Quantum ESPRESSO'} documentation](${qeDocsUrl(program)})`);
   return parts.join('\n\n');
 }
 

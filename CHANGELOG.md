@@ -1,5 +1,15 @@
 # Changelog
 
+## 5.0.0 (2026-12-01)
+
+### Added
+- **EPW support** (the electron-phonon code of Quantum ESPRESSO). `epw.in`, `epw*.in` and `*.epw.in`, or any `.in` file whose first namelist is `&inputepw`, are recognised as Quantum ESPRESSO inputs for `epw.x`: highlighting, hover with the documentation link, completion of the 269 variables, Format Document and diagnostics. The variable table is generated from the EPW source of QE 7.4 (`scripts/fetch-epw-variables.mjs`).
+- **Checks taken from `EPW/src/readin.f90`:** conflicting read/write flags, missing `ep_coupling`, `a2f` without `phonselfen`, plasmon/phonon self-energy combinations, `degaussw` against `fsthick`, ranges, fine-grid rules (`mp_mesh_*`, `ephwrite`, `band_plot`, `filkf`/`filqf`, `iterative_bte`), temperatures, doping, `etf_mem` modes, Wannier90 and SCDM settings, allowed values of `asr_typ`, `system_2d`, `vme` and `elecselfen_type`, `lwfpt`, impurity scattering and magnetic field.
+- **Cross-file check:** against the pw.x nscf input next to it, a different `prefix` or `outdir`, or `nk1 nk2 nk3` different from its automatic k grid.
+
+### Changed
+- Major version: EPW is the seventh supported code family and the first QE program whose variable table is not part of the QE input definitions. The `QeProgram` type of the core library gains `'epw'`.
+
 ## 4.5.0 (2026-12-01)
 
 ### Added

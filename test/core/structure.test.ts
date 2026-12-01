@@ -59,9 +59,10 @@ describe('buildScene', () => {
     const one = buildScene(s, { ...DEFAULT_SCENE, searchDepth: 1 });
     const two = buildScene(s, { ...DEFAULT_SCENE, searchDepth: 2 });
     expect(one.atoms.length).toBeGreaterThan(none.atoms.length);
-    expect(two.atoms.length).toBeGreaterThan(one.atoms.length);
     expect(one.atoms.filter((a) => a.depth === 0)).toHaveLength(none.atoms.length);
-    expect(Math.max(...two.atoms.map((a) => a.depth))).toBe(2);
+    // Ionic bonds are followed from the cation to its anions, not back, so a deeper search adds nothing here.
+    expect(two.atoms).toHaveLength(one.atoms.length);
+    expect(Math.max(...two.atoms.map((a) => a.depth))).toBe(1);
     // A wider margin pulls in atoms beyond the faces as starting atoms.
     const wide = buildScene(s, { ...DEFAULT_SCENE, searchDepth: 0, searchMargin: 2.5 });
     expect(wide.atoms.length).toBeGreaterThan(none.atoms.length);

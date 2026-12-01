@@ -4,7 +4,10 @@
 // that are drawn, across the cell boundary), so a polyhedron at the boundary is whole.
 
 import { cross, norm, type Vec3 } from '../poscar/parse';
+import { AUTO_MAX_CORNERS, isCorner } from './bonds';
 import type { Scene } from './view';
+
+export { AUTO_MAX_CORNERS, isCorner };
 
 export interface Polyhedron {
   /** Index into `scene.atoms` of the centre. */
@@ -96,44 +99,32 @@ export function polyhedronOf(centre: number, element: string, corners: Vec3[]): 
 }
 
 /**
- * The elements that can be the corners of a polyhedron, with their Pauling electronegativity: an atom is the centre
- * of a polyhedron of these only when it is less electronegative (so S is the centre of SO₄ and not of a sulfide's
- * metal, and P of PO₄). Hydrogen is neither.
- */
-const ANIONS: Record<string, number> = { F: 3.98, O: 3.44, Cl: 3.16, N: 3.04, Br: 2.96, I: 2.66, S: 2.58, C: 2.55, Se: 2.55, P: 2.19, As: 2.18, Te: 2.1 };
-
-/** Whether `ligand` is a corner of a polyhedron around `centre`. */
-export function isCorner(centre: string, ligand: string): boolean {
-  const l = ANIONS[ligand];
-  if (l === undefined || centre === 'H' || centre === 'D') return false;
-  const c = ANIONS[centre];
-  return c === undefined || c < l;
-}
-
-/**
  * Polyhedra for the drawn atoms whose whole first shell is known (the atoms inside the cell and its margin, and the
  * shells of the search that come before the last) and whose element is one of `centres` (empty: any element that
  * suggestCentres names). The corners are the bonded neighbours that are anions to it, among them the ones across
  * the boundary.
  */
 export function buildPolyhedra(scene: Scene, centres: readonly string[] = []): Polyhedron[] {
-  const wanted = new Set(centres.length ? centres : suggestCentres(scene));
+  const auto = centres.length === 0;
+  const wanted = new Set(auto ? suggestCentres(scene) : centres);
   const out: Polyhedron[] = [];
   scene.atoms.forEach((a, i) => {
     if (a.depth > scene.completeDepth || !wanted.has(a.element)) return;
     const corners = (scene.neighbours[i] ?? []).filter((n) => isCorner(a.element, n.element)).map((n) => n.cart);
+    if (auto && corners.length > AUTO_MAX_CORNERS) return;
     const p = polyhedronOf(i, a.element, corners);
     if (p) out.push(p);
   });
   return out;
 }
 
-/** The elements worth a polyhedron: those with at least three anion neighbours somewhere, in order of appearance. */
+/** The elements worth a polyhedron: those with three to `AUTO_MAX_CORNERS` anion neighbours somewhere, in order of appearance. */
 export function suggestCentres(scene: Scene): string[] {
   const out: string[] = [];
   scene.atoms.forEach((a, i) => {
     if (a.depth > scene.completeDepth || out.includes(a.element)) return;
-    if ((scene.neighbours[i] ?? []).filter((n) => isCorner(a.element, n.element)).length >= MIN_VERTICES) out.push(a.element);
+    const n = (scene.neighbours[i] ?? []).filter((x) => isCorner(a.element, x.element)).length;
+    if (n >= MIN_VERTICES && n <= AUTO_MAX_CORNERS) out.push(a.element);
   });
   return out;
 }

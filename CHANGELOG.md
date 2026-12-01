@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.2.1 (2026-12-01)
+
+### Fixed
+- **Structure viewer: far too many atoms were drawn outside the cell.** The search followed bonds both ways, so an iodide on a cell face pulled in the lead and caesium outside it, and those pulled in more. Now, as in VESTA's default mode, an ionic bond is followed from the cation to its anions and not back; a cation with more than eight anions (the A site of a perovskite) does not pull them in and gets no polyhedron unless its element is in `dftune.viewer.polyhedraCentres`. Covalent bonds are still followed both ways. A 2×2×2 CsPbI₃ cell now shows the 8 PbI₆ octahedra and no atoms outside the cell (it had 108 extra iodides).
+
 ## 4.2.0 (2026-12-01)
 
 Closer to VESTA's behaviour in the structure viewer.

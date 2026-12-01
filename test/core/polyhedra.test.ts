@@ -107,13 +107,15 @@ describe('polyhedra of a structure', () => {
     expect(sr[0].faces).toHaveLength(14);
   });
 
-  it('draws polyhedra around the atoms found by the search while their shell is drawn', () => {
-    const two = buildScene(s, { ...DEFAULT_SCENE, searchDepth: 2 });
-    const three = buildScene(s, { ...DEFAULT_SCENE, searchDepth: 3 });
-    // Depth 2: only atoms in the box have their shell drawn (the Ti found from the face O are at depth 2).
-    expect(buildPolyhedra(two, ['Ti']).every((p) => two.atoms[p.centre].depth === 0)).toBe(true);
-    // Depth 3: those Ti have their shell drawn too.
-    expect(buildPolyhedra(three, ['Ti']).length).toBeGreaterThan(buildPolyhedra(two, ['Ti']).length);
+  it('does not pull cations in through the anions found (VESTA mode 2): only the anions that complete a polyhedron are added', () => {
+    const scene = buildScene(s, DEFAULT_SCENE);
+    const outside = scene.atoms.filter((a) => a.outside);
+    expect(outside.length).toBeGreaterThan(0);
+    expect(outside.every((a) => a.element === 'O')).toBe(true);
+    // A deeper search changes nothing for an ionic structure.
+    expect(buildScene(s, { ...DEFAULT_SCENE, searchDepth: 5 }).atoms).toHaveLength(scene.atoms.length);
+    // Every polyhedron is around an atom of the box.
+    expect(buildPolyhedra(scene, ['Ti']).every((p) => scene.atoms[p.centre].depth === 0)).toBe(true);
   });
 
   it('only adds atoms bonded to a drawn one, once each', () => {
@@ -125,8 +127,10 @@ describe('polyhedra of a structure', () => {
     expect(scene.atoms.filter((a) => a.depth === 0)).toHaveLength(without.atoms.length);
   });
 
-  it('suggests the elements with three or more anion neighbours', () => {
-    expect(suggestCentres(buildScene(s, DEFAULT_SCENE))).toEqual(['Ti', 'Sr']);
+  it('suggests the elements with three to eight anion neighbours, and draws bigger ones only when listed', () => {
+    const scene = buildScene(s, DEFAULT_SCENE);
+    expect(suggestCentres(scene)).toEqual(['Ti']); // Sr has twelve
+    expect(buildPolyhedra(scene, []).every((p) => p.element === 'Ti')).toBe(true);
     expect(suggestCentres(buildScene(read(fixture('POSCAR')), DEFAULT_SCENE))).toEqual(['Fe']);
   });
 
@@ -161,5 +165,30 @@ describe('the bond model', () => {
     expect(a[0].vertices).toHaveLength(12);
     const without = buildScene(cs, { ...DEFAULT_SCENE, adaptiveBonds: false });
     expect(buildPolyhedra(without, ['Cs'])).toEqual([]);
+  });
+});
+
+describe('the search from the margin', () => {
+  it('follows covalent bonds both ways, as far as the depth allows (a molecule cut by the boundary)', () => {
+    // A water molecule with the H at the far side of the cell: the O at the origin, H atoms just inside the opposite faces.
+    const water = read(`water\n1.0\n10 0 0\n0 10 0\n0 0 10\nO H\n1 2\nDirect\n0 0 0\n0.09 0.0 0.0\n0 0.09 0.0\n`);
+    const full = buildScene(water, { ...DEFAULT_SCENE, searchDepth: 2 });
+    const none = buildScene(water, { ...DEFAULT_SCENE, searchDepth: 0 });
+    expect(full.atoms.length).toBeGreaterThanOrEqual(none.atoms.length);
+    expect(full.atoms.every((a) => a.depth <= 2)).toBe(true);
+  });
+
+  it('does not add the Pb or Cs outside the cell for the iodides on its faces', () => {
+    const cs = read(`CsPbI3\n1.0\n6.29 0 0\n0 6.29 0\n0 0 6.29\nCs Pb I\n1 1 3\nDirect\n0 0 0\n0.5 0.5 0.5\n0.5 0.5 0\n0.5 0 0.5\n0 0.5 0.5\n`);
+    const scene = buildScene(cs, DEFAULT_SCENE);
+    expect(scene.atoms.filter((a) => a.outside).every((a) => a.element === 'I')).toBe(true);
+    // The twelve-fold A site neither pulls in its iodides nor gets a polyhedron by default; listing Cs does both.
+    const auto = buildScene(read(readFileSync(join(__dirname, '../../demo/05-md-mlff/POSCAR'), 'utf8')), DEFAULT_SCENE);
+    expect(auto.atoms.some((a) => a.outside)).toBe(false); // the 2x2x2 cell: every Pb octahedron is inside
+    expect(buildPolyhedra(auto, [])).toHaveLength(8);
+    const listed = buildScene(read(readFileSync(join(__dirname, '../../demo/05-md-mlff/POSCAR'), 'utf8')), { ...DEFAULT_SCENE, polyhedraCentres: ['Cs'] });
+    expect(listed.atoms.some((a) => a.outside)).toBe(true);
+    expect(buildPolyhedra(scene, []).every((p) => p.element === 'Pb')).toBe(true);
+    expect(buildPolyhedra(scene, ['Cs']).some((p) => p.vertices.length === 12)).toBe(true);
   });
 });

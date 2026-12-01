@@ -7,7 +7,7 @@ import { cross, det, norm, parsePoscar, type Vec3 } from '../poscar/parse';
 import { parseQe } from '../qe/parse';
 import { qeCell, qeStructure } from '../qe/structure';
 import { cardsOf } from '../qe/tags';
-import { bondable, DEFAULT_BOND_SETTINGS, isNonMetal, makeBondModel, type BondSettings } from './bonds';
+import { AUTO_MAX_CORNERS, bondable, DEFAULT_BOND_SETTINGS, isCorner, isNonMetal, makeBondModel, searchFollows, type BondSettings } from './bonds';
 
 type Cell3 = [Vec3, Vec3, Vec3];
 
@@ -115,6 +115,8 @@ export interface SceneOptions extends BondSettings {
   searchMargin: number;
   /** Shells of bonded atoms searched beyond the starting atoms (0 draws only the starting atoms). */
   searchDepth: number;
+  /** Elements whose atoms always start a search for their anions; others only do so with at most 8 of them. */
+  polyhedraCentres?: string[];
 }
 
 export const DEFAULT_SCENE: SceneOptions = { repeat: [1, 1, 1], bonds: true, searchMargin: 0, searchDepth: 2, ...DEFAULT_BOND_SETTINGS };
@@ -256,12 +258,17 @@ export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCE
   })();
 
   // Breadth first: the neighbours of every atom (starting atoms first), adding the ones not drawn yet up to `depth`.
+  const listed = new Set(options.polyhedraCentres ?? []);
   const lists: Found[][] = [];
   for (let i = 0; i < atoms.length; i++) {
     const list = found(atoms[i]);
     lists.push(list);
     if (atoms[i].depth >= depth) continue;
+    // A cation with many anions around it (the A site of a perovskite) does not pull them all in: they would bury the picture.
+    const el = atoms[i].element;
+    const crowded = !listed.has(el) && list.filter((n) => isCorner(el, n.element)).length > AUTO_MAX_CORNERS;
     for (const n of list) {
+      if (!searchFollows(el, n.element) || (crowded && isCorner(el, n.element))) continue;
       if (atoms.length >= MAX_BOND_ATOMS) {
         scene.searchLimited = true;
         break;

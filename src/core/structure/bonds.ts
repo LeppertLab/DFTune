@@ -18,6 +18,34 @@ export function bondable(a: string, b: string): boolean {
   return NONMETALS.has(a) || NONMETALS.has(b);
 }
 
+/**
+ * The elements that can be the corners of a polyhedron, with their Pauling electronegativity: an atom is the centre
+ * of a polyhedron of these only when it is less electronegative (so S is the centre of SO₄ and not of a sulfide's
+ * metal, and P of PO₄). Hydrogen is neither.
+ */
+const ANIONS: Record<string, number> = { F: 3.98, O: 3.44, Cl: 3.16, N: 3.04, Br: 2.96, I: 2.66, S: 2.58, C: 2.55, Se: 2.55, P: 2.19, As: 2.18, Te: 2.1 };
+
+/** Whether `ligand` is a corner of a polyhedron around `centre`. */
+export function isCorner(centre: string, ligand: string): boolean {
+  const l = ANIONS[ligand];
+  if (l === undefined || centre === 'H' || centre === 'D') return false;
+  const c = ANIONS[centre];
+  return c === undefined || c < l;
+}
+
+/** Atoms with more anion neighbours than this do not start a search for atoms outside the cell, and get no polyhedron, unless their element is listed in the settings (the 12-coordinated A site of a perovskite). */
+export const AUTO_MAX_CORNERS = 8;
+
+/**
+ * Whether the search for atoms outside the cell goes on from `from` to its bonded neighbour `to`. Like VESTA's
+ * default for ionic bonds, it runs from a cation to its anions and not back: an anion on the cell face does not
+ * pull in the cations outside it, which keeps the picture to the atoms that complete a polyhedron. Other pairs
+ * (covalent bonds of a molecule, O–H, metal–metal) are followed both ways, as far as the search depth allows.
+ */
+export function searchFollows(from: string, to: string): boolean {
+  return isCorner(from, to) || !isCorner(to, from);
+}
+
 export interface BondSettings {
   /** Bonded when the distance is below r₁ + r₂ + tolerance (Å, covalent radii). */
   bondTolerance: number;

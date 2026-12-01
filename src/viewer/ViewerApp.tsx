@@ -72,8 +72,9 @@ export function ViewerApp() {
         adaptiveBonds: settings.adaptiveBonds,
         searchMargin: settings.searchMargin,
         searchDepth: settings.searchDepth,
+        polyhedraCentres: settings.polyhedraCentres,
       }),
-    [ok, ui.bonds, ui.repeat, tolerance, settings.bondLengths, settings.adaptiveBonds, settings.searchMargin, settings.searchDepth],
+    [ok, ui.bonds, ui.repeat, tolerance, settings.bondLengths, settings.adaptiveBonds, settings.searchMargin, settings.searchDepth, settings.polyhedraCentres],
   );
   const polyhedra = useMemo(() => (scene && showPolyhedra ? buildPolyhedra(scene, settings.polyhedraCentres) : []), [scene, showPolyhedra, settings.polyhedraCentres]);
 

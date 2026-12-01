@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.2.2 (2026-12-01)
+
+### Fixed
+- Structure viewer: a bond to an atom that is not drawn is no longer drawn as half a bond ending in nothing (the stubs sticking out of the edge of the cell). Bonds are drawn only between two drawn atoms.
+- Structure viewer: a supercell is drawn with one outline around the whole supercell, no longer with the unit cell outlines as well.
+
 ## 4.2.1 (2026-12-01)
 
 ### Fixed

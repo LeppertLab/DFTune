@@ -190,8 +190,7 @@ export class StructureRenderer {
       return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: foreground, transparent: opacity < 1, opacity }));
     };
     if (options.cell) {
-      this.content.add(outline(a, b, c, 0.9));
-      if (R.some((r) => r > 1)) this.content.add(outline(sa, sb, sc, 0.45));
+      this.content.add(outline(sa, sb, sc, 0.9)); // the (super)cell: one box, not one per unit cell
     }
     for (const p of corners(sa, sb, sc).pts) extent = Math.max(extent, p.distanceTo(this.center));
     this.radius = Math.max(extent, 1);

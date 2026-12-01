@@ -192,3 +192,19 @@ describe('the search from the margin', () => {
     expect(buildPolyhedra(scene, ['Cs']).some((p) => p.vertices.length === 12)).toBe(true);
   });
 });
+
+describe('bonds', () => {
+  it('are drawn only between two drawn atoms, never as half a bond towards an atom that is not drawn', () => {
+    const cs = read(readFileSync(join(__dirname, '../../demo/05-md-mlff/POSCAR'), 'utf8'));
+    const scene = buildScene(cs, { ...DEFAULT_SCENE, repeat: [2, 3, 1] });
+    const key = (v: Vec3) => v.map((x) => x.toFixed(3)).join(',');
+    const drawn = new Set(scene.atoms.map((a) => key(a.cart)));
+    expect(scene.bonds.length).toBeGreaterThan(0);
+    expect(scene.bonds.length % 2).toBe(0);
+    for (let i = 0; i < scene.bonds.length; i += 2) {
+      const [x, y] = [scene.bonds[i], scene.bonds[i + 1]];
+      expect(drawn.has(key(x.from)) && drawn.has(key(y.from))).toBe(true);
+      expect(key(x.to)).toBe(key(y.to)); // both halves meet in the middle
+    }
+  });
+});

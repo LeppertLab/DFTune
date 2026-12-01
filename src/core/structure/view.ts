@@ -285,15 +285,12 @@ export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCE
       for (const n of list) {
         const qi = byKey.get(keyOf(n.frac));
         const mid: Vec3 = [(p.cart[0] + n.cart[0]) / 2, (p.cart[1] + n.cart[1]) / 2, (p.cart[2] + n.cart[2]) / 2];
-        if (qi === undefined) {
-          // A neighbour that is not drawn: half a bond from an atom of the search box, so it does not end at nothing.
-          if (!p.outside) scene.bonds.push({ from: p.cart, to: mid, element: p.element });
-        } else {
-          const pair = pi < qi ? `${pi},${qi}` : `${qi},${pi}`;
-          if (seen.has(pair)) continue;
-          seen.add(pair);
-          scene.bonds.push({ from: p.cart, to: mid, element: p.element }, { from: atoms[qi].cart, to: mid, element: n.element });
-        }
+        // A bond to an atom that is not drawn is not drawn at all: half a bond would end in nothing.
+        if (qi === undefined) continue;
+        const pair = pi < qi ? `${pi},${qi}` : `${qi},${pi}`;
+        if (seen.has(pair)) continue;
+        seen.add(pair);
+        scene.bonds.push({ from: p.cart, to: mid, element: p.element }, { from: atoms[qi].cart, to: mid, element: n.element });
       }
     });
   }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.5.0 (2026-12-01)
+
+### Added
+- **Structure viewer: a *Search margin* slider** (0 to 6 Å, or more if the setting is higher) on the second toolbar row. Atoms inside the cell and within the margin of each face (inclusive) are drawn and start the search for the atoms bonded to them outside it. Like the other sliders it follows the drag and is kept in `dftune.viewer.searchMargin` when released.
+
 ## 4.4.0 (2026-12-01)
 
 ### Added

@@ -129,8 +129,8 @@ export function ViewerApp() {
     vscode.postMessage({ type: 'set-viewer-setting', key, value });
   };
   // A slider moves the picture while it is dragged and is kept as a setting when it is released.
-  const slide = (key: 'polyhedraOpacity' | 'bondTolerance', value: number) => setLocal((l) => ({ ...l, [key]: value }));
-  const keep = (key: 'polyhedraOpacity' | 'bondTolerance') => vscode.postMessage({ type: 'set-viewer-setting', key, value: settings[key] });
+  const slide = (key: 'polyhedraOpacity' | 'bondTolerance' | 'searchMargin', value: number) => setLocal((l) => ({ ...l, [key]: value }));
+  const keep = (key: 'polyhedraOpacity' | 'bondTolerance' | 'searchMargin') => vscode.postMessage({ type: 'set-viewer-setting', key, value: settings[key] });
   const hovered = hover && scene?.atoms[hover.index];
 
   const onMove = (e: React.PointerEvent) => {
@@ -228,6 +228,20 @@ export function ViewerApp() {
                 onKeyUp={(e) => /^(Arrow|Home|End|Page)/.test(e.key) && keep('bondTolerance')}
               />
               {tolerance.toFixed(2)} Å
+            </label>
+            <label title="Atoms inside the cell and within this distance beyond each face (Å, inclusive) are drawn and start the search for the atoms bonded to them outside it (dftune.viewer.searchMargin)">
+              Search margin
+              <input
+                type="range"
+                min={0}
+                max={Math.max(6, settings.searchMargin)}
+                step={0.25}
+                value={settings.searchMargin}
+                onChange={(e) => slide('searchMargin', Number(e.target.value))}
+                onPointerUp={() => keep('searchMargin')}
+                onKeyUp={(e) => /^(Arrow|Home|End|Page)/.test(e.key) && keep('searchMargin')}
+              />
+              {settings.searchMargin.toFixed(2)} Å
             </label>
           </div>
           {scene?.bondsSkipped && <p className="muted">Bonds and atoms outside the cell are not drawn for this many atoms.</p>}

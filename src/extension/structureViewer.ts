@@ -94,7 +94,7 @@ export class StructureViewerProvider implements vscode.CustomTextEditorProvider 
           if (editor) select(document.offsetAt(editor.selection.active));
         }
         const flags = ['bonds', 'polyhedra', 'unitCell'];
-        const sliders: Record<string, [number, number]> = { polyhedraOpacity: [0.1, 0.9], bondTolerance: [0, 1.5] };
+        const sliders: Record<string, [number, number]> = { polyhedraOpacity: [0.1, 0.9], bondTolerance: [0, 1.5], searchMargin: [0, 10] };
         const valid =
           msg.type === 'set-viewer-setting' &&
           ((flags.includes(msg.key) && typeof msg.value === 'boolean') || (msg.key in sliders && typeof msg.value === 'number' && msg.value >= sliders[msg.key][0] && msg.value <= sliders[msg.key][1]));

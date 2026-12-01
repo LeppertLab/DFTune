@@ -57,6 +57,6 @@ export type FromWebview =
   /** The viewer's checkboxes are settings: a change is kept in `dftune.viewer.<key>`, so every viewer follows it. */
   | { type: 'set-viewer-setting'; key: 'bonds' | 'polyhedra' | 'unitCell'; value: boolean }
   /** The sliders: sent when a slider is released, not while it moves. */
-  | { type: 'set-viewer-setting'; key: 'polyhedraOpacity' | 'bondTolerance'; value: number }
+  | { type: 'set-viewer-setting'; key: 'polyhedraOpacity' | 'bondTolerance' | 'searchMargin'; value: number }
   /** A quick fix, computed by the webview on the text it last received. */
   | { type: 'applyEdit'; edit: TextEdit; text: string };

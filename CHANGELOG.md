@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.3.4 (2026-12-01)
+
+Fixes from a code review of 4.0.3 to 4.3.3.
+
+### Fixed
+- **Quantum ESPRESSO: a quoted species label** (`'Fe1' 55.8 Fe.upf`) is now unquoted everywhere it is read, so the positions are no longer flagged "not in ATOMIC_SPECIES" and the electron count is not skipped.
+- **Structure viewer:** with *Bonds* and *Polyhedra* both off, no atoms are pulled in from outside the cell any more (they floated with nothing to join).
+- **Structure viewer:** a corner that lies on a face edge or inside a face of a polyhedron no longer puts a stray edge across the face.
+- **Structure viewer:** the adaptive-bond refinement (the A site of a halide perovskite) uses a grid instead of comparing every pair, and the bond model is kept while neither the structure nor the bond settings change, so typing in the file and toggling checkboxes are faster. When the structure is too large for the refinement, the viewer now says the search was limited instead of dropping it silently.
+- **Settings:** `dftune.viewer.polyhedraCentres` takes element names in any case and with blanks (`"ti"`); boolean settings of the wrong type fall back to the default; a failed write of a checkbox shows an error and resets the checkbox, instead of un-ticking it later without a word; an incoming update no longer undoes a click that the settings have not shown yet.
+- Removed the leftover CSS of the polyhedra chips.
+
 ## 4.3.3 (2026-12-01)
 
 ### Removed

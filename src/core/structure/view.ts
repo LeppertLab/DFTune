@@ -8,7 +8,7 @@ import { parseQe } from '../qe/parse';
 import { qeCell, qeStructure } from '../qe/structure';
 import { cardsOf } from '../qe/tags';
 import { unquote } from '../qe/values';
-import { AUTO_MAX_CORNERS, bondable, DEFAULT_BOND_SETTINGS, isCorner, isNonMetal, makeBondModel, searchFollows, type BondSettings } from './bonds';
+import { AUTO_MAX_CORNERS, elementKey, bondable, DEFAULT_BOND_SETTINGS, isCorner, isNonMetal, makeBondModel, searchFollows, type BondSettings } from './bonds';
 
 type Cell3 = [Vec3, Vec3, Vec3];
 
@@ -127,6 +127,8 @@ export interface SceneOptions extends BondSettings {
   searchDepth: number;
   /** Elements whose atoms always start a search for their anions; others only do so with at most 8 of them. */
   polyhedraCentres?: string[];
+  /** Polyhedra are drawn (default true): without them and without bonds nothing is searched beyond the margin. */
+  polyhedra?: boolean;
 }
 
 export const DEFAULT_SCENE: SceneOptions = { repeat: [1, 1, 1], bonds: true, searchMargin: 0, searchDepth: 4, ...DEFAULT_BOND_SETTINGS };
@@ -190,6 +192,18 @@ function wrap(x: number): number {
 
 const keyOf = (f: Vec3) => f.map((x) => Math.round(x * 1e4)).join(',');
 
+const models = new WeakMap<ViewStructure, { key: string; model: ReturnType<typeof makeBondModel> }>();
+
+/** The bond model of a structure under the settings, kept while neither changes (it is the costly part of a rebuild). */
+function bondModelOf(s: ViewStructure, o: BondSettings) {
+  const key = JSON.stringify([o.bondTolerance, o.bondLengths, o.adaptiveBonds]);
+  const hit = models.get(s);
+  if (hit?.key === key) return hit.model;
+  const model = makeBondModel(s, o);
+  models.set(s, { key, model });
+  return model;
+}
+
 export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCENE): Scene {
   const L = s.lattice;
   const R = options.repeat.map((r) => Math.max(1, Math.floor(r))) as Vec3;
@@ -219,9 +233,11 @@ export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCE
   if (atoms.length === 0) return scene;
   if (atoms.length > MAX_BOND_ATOMS) return { ...scene, bondsSkipped: true };
 
-  const model = makeBondModel(s, options);
+  const model = bondModelOf(s, options);
+  if (model.adaptiveSkipped) scene.searchLimited = true;
   // Depth that the candidate images allow: each shell needs another cut-off of images around the box.
-  let depth = Math.max(0, Math.floor(options.searchDepth));
+  // Atoms outside the cell are only drawn to complete bonds or polyhedra: with neither, there is nothing for them to join.
+  let depth = options.bonds || options.polyhedra !== false ? Math.max(0, Math.floor(options.searchDepth)) : 0;
   const candidates = (d: number) => {
     const pad = widths.map((w) => Math.ceil(((d + 1) * model.maxCut) / w));
     return s.atoms.length * [0, 1, 2].reduce((n, k) => n * (R[k] + 2 * margin[k] + 2 * pad[k] + 1), 1);
@@ -267,7 +283,7 @@ export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCE
   })();
 
   // Breadth first: the neighbours of every atom (starting atoms first), adding the ones not drawn yet up to `depth`.
-  const listed = new Set(options.polyhedraCentres ?? []);
+  const listed = new Set((options.polyhedraCentres ?? []).map(elementKey));
   const lists: Found[][] = [];
   for (let i = 0; i < atoms.length; i++) {
     const list = found(atoms[i]);

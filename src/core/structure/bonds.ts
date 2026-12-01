@@ -71,6 +71,8 @@ export interface BondModel {
   max(a: string, b: string): number | undefined;
   /** The longest bond of any pair in the structure (Å). */
   maxCut: number;
+  /** The adaptive refinement was left out because the structure is too large for it. */
+  adaptiveSkipped: boolean;
 }
 
 /** "ti-o", "Ti–O" → "O-Ti" (sorted, capitalised), or undefined when it does not name two elements. */
@@ -79,6 +81,12 @@ export function pairKey(text: string): string | undefined {
   if (parts.length !== 2 || !parts.every((p) => /^[A-Za-z]{1,2}$/.test(p))) return undefined;
   return parts.map((p) => p[0].toUpperCase() + p.slice(1).toLowerCase()).sort().join('-');
 }
+
+/** "ti", " Ti " → "Ti". */
+export const elementKey = (e: string): string => {
+  const t = e.trim();
+  return t ? t[0].toUpperCase() + t.slice(1).toLowerCase() : t;
+};
 
 const keyOf = (a: string, b: string) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
@@ -109,50 +117,66 @@ export function makeBondModel(s: Atoms, settings: BondSettings = DEFAULT_BOND_SE
     for (const a of elements) for (const b of elements) m = Math.max(m, rule(a, b) ?? 0);
     return Math.max(m, 0.2);
   };
-  const model: BondModel = { max: rule, maxCut: longest() };
+  const model: BondModel = { max: rule, maxCut: longest(), adaptiveSkipped: false };
   if (settings.adaptiveBonds) {
-    for (const [key, v] of adaptivePairs(s, model)) adaptive.set(key, v);
+    const pairs = adaptivePairs(s, model);
+    if (pairs) for (const [key, v] of pairs) adaptive.set(key, v);
+    else model.adaptiveSkipped = true;
     model.maxCut = longest();
   }
   return model;
 }
 
-/** The pairs that the adaptive refinement lengthens, from the nearest distances in the cell. */
-function adaptivePairs(s: Atoms, model: BondModel): Map<string, number> {
+/** Images of the non-metals held for the adaptive search; above this the refinement is left out. */
+const MAX_ADAPTIVE_IMAGES = 400000;
+
+/** The pairs that the adaptive refinement lengthens, from the nearest distances in the cell; undefined when it is too large. */
+function adaptivePairs(s: Atoms, model: BondModel): Map<string, number> | undefined {
   const out = new Map<string, number>();
-  const n = s.atoms.length;
   const reach = model.maxCut * 1.2;
   const L = s.lattice;
   const volume = Math.abs(det(L));
+  if (!(volume > 0)) return out;
   const widths = [cross(L[1], L[2]), cross(L[2], L[0]), cross(L[0], L[1])].map((v) => volume / norm(v));
   const pad = widths.map((w) => Math.ceil(reach / w));
+  const metals = s.atoms.filter((a) => !isNonMetal(a.element));
+  const nonmetals = s.atoms.filter((a) => isNonMetal(a.element));
+  if (!metals.length || !nonmetals.length) return out;
   const shifts = (2 * pad[0] + 1) * (2 * pad[1] + 1) * (2 * pad[2] + 1);
-  if (!(volume > 0) || n * n * shifts > 5e7) return out; // too large to be worth it
+  if (nonmetals.length * shifts > MAX_ADAPTIVE_IMAGES) return undefined;
   const cart = (f: Vec3): Vec3 => [0, 1, 2].map((d) => f[0] * L[0][d] + f[1] * L[1][d] + f[2] * L[2][d]) as Vec3;
+  // The images of the non-metals around the cell, in a grid of cells as wide as the reach.
+  const grid = new Map<string, { element: string; cart: Vec3 }[]>();
+  const gkey = (c: Vec3) => c.map((x) => Math.floor(x / reach)).join(',');
+  for (const a of nonmetals)
+    for (let x = -pad[0]; x <= pad[0]; x++)
+      for (let y = -pad[1]; y <= pad[1]; y++)
+        for (let z = -pad[2]; z <= pad[2]; z++) {
+          const c = cart([a.frac[0] + x, a.frac[1] + y, a.frac[2] + z]);
+          const k = gkey(c);
+          let bucket = grid.get(k);
+          if (!bucket) grid.set(k, (bucket = []));
+          bucket.push({ element: a.element, cart: c });
+        }
   const bonded = new Set<string>();
-  const nearest = new Map<string, number>(); // "metal|nonmetal" → nearest distance
-  const positions = s.atoms.map((a) => cart(a.frac));
-  for (let i = 0; i < n; i++) {
-    const a = s.atoms[i].element;
-    if (isNonMetal(a)) continue;
-    for (let j = 0; j < n; j++) {
-      const b = s.atoms[j].element;
-      if (!isNonMetal(b)) continue;
-      const limit = model.max(a, b);
-      if (limit === undefined) continue;
-      for (let x = -pad[0]; x <= pad[0]; x++)
-        for (let y = -pad[1]; y <= pad[1]; y++)
-          for (let z = -pad[2]; z <= pad[2]; z++) {
-            const q = cart([s.atoms[j].frac[0] + x, s.atoms[j].frac[1] + y, s.atoms[j].frac[2] + z]);
-            const d = norm([q[0] - positions[i][0], q[1] - positions[i][1], q[2] - positions[i][2]]);
+  const nearest = new Map<string, number>(); // "metal|nonmetal" → nearest distance within 1.2 × the limit
+  for (const m of metals) {
+    const p = cart(m.frac);
+    const g = p.map((x) => Math.floor(x / reach));
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dz = -1; dz <= 1; dz++)
+          for (const q of grid.get(`${g[0] + dx},${g[1] + dy},${g[2] + dz}`) ?? []) {
+            const limit = model.max(m.element, q.element);
+            if (limit === undefined) continue;
+            const d = norm([q.cart[0] - p[0], q.cart[1] - p[1], q.cart[2] - p[2]]);
             if (d < 0.1) continue;
-            if (d < limit) bonded.add(a);
+            if (d < limit) bonded.add(m.element);
             else if (d <= limit * 1.2) {
-              const key = `${a}|${b}`;
+              const key = `${m.element}|${q.element}`;
               if (d < (nearest.get(key) ?? Infinity)) nearest.set(key, d);
             }
           }
-    }
   }
   for (const [key, d] of nearest) {
     const [a, b] = key.split('|');

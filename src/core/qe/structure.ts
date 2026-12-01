@@ -5,7 +5,7 @@ import type { Span } from '../incar/parse';
 import { det, mulVecMat, norm, angle, type Vec3 } from '../poscar/parse';
 import type { QeDoc } from './parse';
 import { Reader } from './reader';
-import { isReal, toReal } from './values';
+import { isReal, toReal, unquote } from './values';
 
 /** Bohr radius in Å (QE's constant). */
 export const BOHR = 0.529177210903;
@@ -191,7 +191,7 @@ export function qeStructure(doc: QeDoc): QeStructure | undefined {
       const scale = unit === 'alat' ? alat * BOHR : unit === 'bohr' ? BOHR : 1;
       frac.push(mulVecMat(v.map((x) => x * scale) as Vec3, inverse));
     }
-    labels.push(l.tokens[0].text);
+    labels.push(unquote(l.tokens[0].text));
     spans.push({ start: l.start, end: l.end });
     flags.push(l.tokens.length >= 7 ? l.tokens.slice(4, 7).map((t) => t.text) : []);
   }

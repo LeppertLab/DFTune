@@ -124,6 +124,9 @@ describe('pw.x rules', () => {
       expect(wrongCase.message).toMatch(/case-sensitive: Si/);
       expect(wrongCase.fix?.edit.text).toBe('Si');
       expect(codes(make({ cards: cards('Si 28 Si.UPF', '{alat}\nSi 0 0 0\nGe 0.25 0.25 0.25') }))).toEqual(['qe-species-label']);
+      // A label in quotes names the same species as without (QE reads both as Fortran strings).
+      expect(codes(make({ cards: cards("'Si' 28 'Si.UPF'", '{alat}\nSi 0 0 0\nSi 0.25 0.25 0.25') }))).toEqual([]);
+      expect(codes(make({ cards: cards('Si 28 Si.UPF', "{alat}\n'Si' 0 0 0\nSi 0.25 0.25 0.25") }))).toEqual([]);
       expect(codes(make({ cards: cards('Si 28 Si.UPF', '\nSi 0 0 0\nSi 0.25 0.25 0.25') }))).toEqual(['qe-units-missing']);
       expect(codes(make({ cards: cards('Si 28 Si.UPF', '{inches}\nSi 0 0 0\nSi 0.25 0.25 0.25') }))).toEqual(['qe-card-option']);
     });

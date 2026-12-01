@@ -22,20 +22,24 @@ export function viewerSettings(uri?: vscode.Uri): ViewerSettings {
     const v = c.get<number>(key);
     return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
   };
+  const flag = (key: string, fallback: boolean) => {
+    const v = c.get<unknown>(key);
+    return typeof v === 'boolean' ? v : fallback;
+  };
   const lengths = c.get<Record<string, unknown>>('bondLengths');
   const bondLengths: ViewerSettings['bondLengths'] = {};
   for (const [k, v] of Object.entries(lengths && typeof lengths === 'object' ? lengths : {})) if (v === false || (typeof v === 'number' && v >= 0)) bondLengths[k] = v;
   const centres = c.get<unknown>('polyhedraCentres');
   return {
-    bonds: c.get<boolean>('bonds') ?? d.bonds,
-    unitCell: c.get<boolean>('unitCell') ?? d.unitCell,
+    bonds: flag('bonds', d.bonds),
+    unitCell: flag('unitCell', d.unitCell),
     atomSize: number('atomSize', d.atomSize, 0.4, 2),
-    polyhedra: c.get<boolean>('polyhedra') ?? d.polyhedra,
-    polyhedraCentres: Array.isArray(centres) ? centres.filter((x): x is string => typeof x === 'string') : d.polyhedraCentres,
+    polyhedra: flag('polyhedra', d.polyhedra),
+    polyhedraCentres: Array.isArray(centres) ? centres.filter((x): x is string => typeof x === 'string').map((x) => x.trim()).filter(Boolean) : d.polyhedraCentres,
     polyhedraOpacity: number('polyhedraOpacity', d.polyhedraOpacity, 0.1, 0.9),
     bondTolerance: number('bondTolerance', d.bondTolerance, 0, 1.5),
     bondLengths,
-    adaptiveBonds: c.get<boolean>('adaptiveBonds') ?? d.adaptiveBonds,
+    adaptiveBonds: flag('adaptiveBonds', d.adaptiveBonds),
     searchMargin: number('searchMargin', d.searchMargin, 0, 10),
     searchDepth: Math.round(number('searchDepth', d.searchDepth, 0, 6)),
   };
@@ -94,7 +98,13 @@ export class StructureViewerProvider implements vscode.CustomTextEditorProvider 
           const c = vscode.workspace.getConfiguration('dftune.viewer', document.uri);
           const at = c.inspect<boolean>(msg.key);
           const target = at?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder : at?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-          await c.update(msg.key, msg.value, target);
+          try {
+            await c.update(msg.key, msg.value, target);
+          } catch (e) {
+            // The write failed (settings file unwritable or invalid): say so, and put the checkbox back to what is set.
+            vscode.window.showErrorMessage(`DFTune could not save dftune.viewer.${msg.key}: ${e instanceof Error ? e.message : String(e)}`);
+            await post();
+          }
         }
         if (msg.type === 'reveal') {
           const editor = await vscode.window.showTextDocument(document, { viewColumn: textColumn(document.uri), preserveFocus: false });

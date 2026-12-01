@@ -4,7 +4,7 @@
 // that are drawn, across the cell boundary), so a polyhedron at the boundary is whole.
 
 import { cross, norm, type Vec3 } from '../poscar/parse';
-import { AUTO_MAX_CORNERS, isCorner } from './bonds';
+import { AUTO_MAX_CORNERS, elementKey, isCorner } from './bonds';
 import type { Scene } from './view';
 
 export { AUTO_MAX_CORNERS, isCorner };
@@ -65,7 +65,11 @@ export function convexHull(points: Vec3[]): number[][] {
   return [...found.values()];
 }
 
-/** The indices in counter-clockwise order seen from the side the normal points to. */
+/**
+ * The corners of the polygon that the points on one plane make, counter-clockwise seen from the side the normal points
+ * to. Points inside the polygon or on one of its edges are left out (a corner on a face edge would put a stray edge
+ * across the face).
+ */
 function orderAround(points: Vec3[], index: number[], normal: Vec3): number[] {
   const c: Vec3 = [0, 0, 0];
   for (const i of index) for (let d = 0; d < 3; d++) c[d] += points[i][d] / index.length;
@@ -73,11 +77,20 @@ function orderAround(points: Vec3[], index: number[], normal: Vec3): number[] {
   const lu = norm(u);
   u = lu > EPS ? (u.map((x) => x / lu) as Vec3) : cross(normal, [1, 0, 0]);
   const v = cross(normal, u);
-  const angle = (i: number) => {
-    const r = sub(points[i], c);
-    return Math.atan2(dot(r, v), dot(r, u));
+  // Andrew's monotone chain in the plane's own coordinates, dropping collinear points.
+  const flat = index.map((i) => ({ i, x: dot(sub(points[i], c), u), y: dot(sub(points[i], c), v) })).sort((a, b) => a.x - b.x || a.y - b.y);
+  const turn = (o: (typeof flat)[0], a: (typeof flat)[0], b: (typeof flat)[0]) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const chain = (list: typeof flat) => {
+    const out: typeof flat = [];
+    for (const p of list) {
+      while (out.length >= 2 && turn(out[out.length - 2], out[out.length - 1], p) <= EPS) out.pop();
+      out.push(p);
+    }
+    out.pop();
+    return out;
   };
-  return [...index].sort((a, b) => angle(a) - angle(b));
+  const hull = [...chain(flat), ...chain([...flat].reverse())];
+  return hull.map((p) => p.i);
 }
 
 /** The polyhedron of one centre and its bonded neighbours, or none when there are too few or too many corners. */
@@ -105,8 +118,8 @@ export function polyhedronOf(centre: number, element: string, corners: Vec3[]): 
  * the boundary.
  */
 export function buildPolyhedra(scene: Scene, centres: readonly string[] = []): Polyhedron[] {
-  const auto = centres.length === 0;
-  const wanted = new Set(auto ? suggestCentres(scene) : centres);
+  const auto = centres.every((c) => !c.trim());
+  const wanted = new Set(auto ? suggestCentres(scene) : centres.map(elementKey));
   const out: Polyhedron[] = [];
   scene.atoms.forEach((a, i) => {
     if (!(a.depth === 0 || scene.complete[i]) || !wanted.has(a.element)) return;

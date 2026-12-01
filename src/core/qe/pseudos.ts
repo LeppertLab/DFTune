@@ -116,7 +116,7 @@ function checkElectrons(r: Reader, doc: QeDoc, rows: SpeciesRow[], found: { row:
   const valence = new Map(found.map((f) => [f.row.label, f.file!.info!.zValence!]));
   let nelec = 0;
   for (const p of positions) {
-    const z = valence.get(p.tokens[0]?.text ?? '');
+    const z = valence.get(unquote(p.tokens[0]?.text ?? ''));
     if (z === undefined) return;
     nelec += z;
   }

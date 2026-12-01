@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildPolyhedra, convexHull, isCorner, polyhedronOf, suggestCentres } from '../../src/core/structure/polyhedra';
+import { makeBondModel } from '../../src/core/structure/bonds';
 import { buildScene, DEFAULT_SCENE, readStructure, type ViewStructure } from '../../src/core/structure/view';
 import type { Vec3 } from '../../src/core/poscar/parse';
 
@@ -235,5 +236,42 @@ describe('how far the search goes (VESTA modes 2 and 3)', () => {
     const one = buildScene(chain, { ...DEFAULT_SCENE, searchDepth: 1 }).atoms.length;
     const four = buildScene(chain, { ...DEFAULT_SCENE, searchDepth: 4 }).atoms.length;
     expect(four).toBeGreaterThanOrEqual(one);
+  });
+});
+
+describe('review fixes', () => {
+  it('draws no atoms outside the margin when neither bonds nor polyhedra are shown', () => {
+    const s = read(PEROVSKITE);
+    expect(buildScene(s, { ...DEFAULT_SCENE, bonds: false, polyhedra: false }).atoms.every((a) => a.depth === 0)).toBe(true);
+    expect(buildScene(s, { ...DEFAULT_SCENE, bonds: false, polyhedra: true }).atoms.some((a) => a.outside)).toBe(true);
+    expect(buildScene(s, { ...DEFAULT_SCENE, bonds: true, polyhedra: false }).atoms.some((a) => a.outside)).toBe(true);
+  });
+
+  it('takes element names of polyhedraCentres in any case and with blanks', () => {
+    const scene = buildScene(read(PEROVSKITE), DEFAULT_SCENE);
+    expect(buildPolyhedra(scene, [' ti ']).length).toBe(buildPolyhedra(scene, ['Ti']).length);
+    expect(buildPolyhedra(scene, ['SR']).some((p) => p.element === 'Sr')).toBe(true);
+    expect(buildScene(read(PEROVSKITE), { ...DEFAULT_SCENE, polyhedraCentres: ['sr'] }).atoms.some((a) => a.outside && a.element === 'O')).toBe(true);
+  });
+
+  it('leaves a corner on a face edge out of the face (no stray edge across it)', () => {
+    const pyramid: Vec3[] = [[1, 1, 0], [-1, 1, 0], [-1, -1, 0], [1, -1, 0], [1, 0, 0], [0, 0, 1]];
+    const p = polyhedronOf(0, 'X', pyramid)!;
+    const base = p.faces.find((f) => f.length === 4)!;
+    expect(base).toBeDefined();
+    expect(base).not.toContain(4); // the point on the edge
+    expect(p.faces).toHaveLength(5);
+  });
+
+  it('finds the A-site shell quickly in a large cell, with the refinement kept', () => {
+    // 3 x 3 x 3 cells of CsPbI3 (135 atoms): the Cs–I distance (4.45 Å) is above the plain limit (4.28 Å).
+    const atoms: { element: string; frac: Vec3 }[] = [];
+    const cell: [string, Vec3][] = [['Cs', [0, 0, 0]], ['Pb', [0.5, 0.5, 0.5]], ['I', [0.5, 0.5, 0]], ['I', [0.5, 0, 0.5]], ['I', [0, 0.5, 0.5]]];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) for (const [element, f] of cell) atoms.push({ element, frac: [(f[0] + i) / 3, (f[1] + j) / 3, (f[2] + k) / 3] });
+    const t = performance.now();
+    const model = makeBondModel({ lattice: [[18.87, 0, 0], [0, 18.87, 0], [0, 0, 18.87]], atoms });
+    expect(model.adaptiveSkipped).toBe(false);
+    expect(model.max('Cs', 'I')!).toBeGreaterThan(4.4);
+    expect(performance.now() - t).toBeLessThan(1500);
   });
 });

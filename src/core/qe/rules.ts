@@ -12,7 +12,7 @@ import { findCloseAtoms, type Vec3 } from '../poscar/parse';
 import { assessGrid } from './kpoints';
 import { Reader } from './reader';
 import { qeCell, qeStructure } from './structure';
-import { isInteger, isReal, toReal } from './values';
+import { isInteger, isReal, toReal, unquote } from './values';
 
 export { Reader };
 
@@ -171,7 +171,7 @@ function checkSpeciesAndPositions(r: Reader, report: Report) {
         report('error', 'qe-card-line', 'An ATOMIC_SPECIES line needs: label, mass, pseudopotential file.', lineSpan(row));
         continue;
       }
-      labels.add(row.tokens[0].text);
+      labels.add(unquote(row.tokens[0].text));
       if (!isReal(row.tokens[1].text)) report('error', 'qe-card-line', `The mass "${row.tokens[1].text}" is not a number (line format: label mass pseudopotential-file).`, row.tokens[1]);
       else if (toReal(row.tokens[1].text) <= 0) report('warning', 'qe-mass', 'A mass of zero or less: only the molecular-dynamics runs use it, but it is stored in the data files.', row.tokens[1]);
     }
@@ -197,7 +197,7 @@ function checkSpeciesAndPositions(r: Reader, report: Report) {
         }
         if (n === 7 && !row.tokens.slice(4).every((t) => /^[01]$/.test(t.text))) report('warning', 'qe-if-pos', 'The if_pos flags are 0 (fixed) or 1 (free).', lineSpan(row));
       }
-      const label = row.tokens[0]?.text;
+      const label = row.tokens[0] && unquote(row.tokens[0].text);
       if (label && labels.size && !labels.has(label)) {
         const nearby = [...labels].find((l) => l.toLowerCase() === label.toLowerCase());
         report('error', 'qe-species-label', `Species ${label} is not in ATOMIC_SPECIES${nearby ? ` (labels are case-sensitive: ${nearby})` : ''}.`, row.tokens[0], nearby ? { title: `Change to ${nearby}`, edit: { start: row.tokens[0].start, end: row.tokens[0].end, text: nearby } } : undefined);

@@ -39,7 +39,8 @@ export function ViewerApp() {
     const onMessage = (e: MessageEvent<ToWebviewStructure>) => {
       if (e.data?.type === 'update-structure') {
         setMessage(e.data);
-        setLocal({});
+        // Keep an override the incoming settings do not show yet (a stale message must not undo a click).
+        setLocal((l) => Object.fromEntries(Object.entries(l).filter(([k, v]) => (e.data as Update).settings?.[k as keyof ViewerSettings] !== v)) as Partial<ViewerSettings>);
       }
       else if (e.data?.type === 'select-structure') setCursor(e.data.offset);
     };
@@ -72,8 +73,9 @@ export function ViewerApp() {
         searchMargin: settings.searchMargin,
         searchDepth: settings.searchDepth,
         polyhedraCentres: settings.polyhedraCentres,
+        polyhedra: showPolyhedra,
       }),
-    [ok, settings.bonds, ui.repeat, tolerance, settings.bondLengths, settings.adaptiveBonds, settings.searchMargin, settings.searchDepth, settings.polyhedraCentres],
+    [ok, settings.bonds, ui.repeat, tolerance, settings.bondLengths, settings.adaptiveBonds, settings.searchMargin, settings.searchDepth, settings.polyhedraCentres, showPolyhedra],
   );
   const polyhedra = useMemo(() => (scene && showPolyhedra ? buildPolyhedra(scene, settings.polyhedraCentres) : []), [scene, showPolyhedra, settings.polyhedraCentres]);
 

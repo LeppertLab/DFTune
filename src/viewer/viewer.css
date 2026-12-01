@@ -111,11 +111,3 @@ body,
   padding: 8px 10px;
   border-left: 2px solid var(--vscode-editorWarning-foreground);
 }
-
-/* Elements that look like polyhedron centres (metals with four or more non-metal neighbours). */
-.viewer-toolbar.polyhedra > span {
-  font-weight: 600;
-}
-.viewer-toolbar label.suggested {
-  text-decoration: underline dotted;
-}

@@ -6,6 +6,7 @@ import type { ToWebviewStructure } from '../extension/messages';
 import type { Vec3 } from '../core/poscar/parse';
 import { describeCell } from '../core/qe/structure';
 import { elementColor } from '../core/structure/elementData';
+import { buildPolyhedra, suggestCentres } from '../core/structure/polyhedra';
 import { buildScene, composition, DEFAULT_SCENE, readStructure, type ViewStructure } from '../core/structure/view';
 import { loadUiState, vscode } from '../webview/vscode';
 import { StructureRenderer } from './renderer';
@@ -16,9 +17,13 @@ interface UiState {
   cell: boolean;
   repeat: Vec3;
   atomScale: number;
+  bondTolerance: number;
+  /** Elements drawn as polyhedron centres; undefined until the user chooses (then the suggestion is used). */
+  polyhedra?: string[];
+  polyOpacity: number;
 }
 
-const DEFAULT_UI: UiState = { bonds: true, boundary: true, cell: true, repeat: [1, 1, 1], atomScale: 1 };
+const DEFAULT_UI: UiState = { bonds: true, boundary: true, cell: true, repeat: [1, 1, 1], atomScale: 1, bondTolerance: 0.45, polyOpacity: 0.45 };
 
 type Update = Extract<ToWebviewStructure, { type: 'update-structure' }>;
 
@@ -53,10 +58,15 @@ export function ViewerApp() {
 
   const structure = useMemo(() => (message ? readStructure(message.text, message.format, message.speciesHint) : undefined), [message]);
   const ok = structure && !('error' in structure) ? structure : undefined;
+  // Polyhedra need the whole first shell of each centre, so they bring the atoms outside the cell along.
+  const centresOn = ui.polyhedra === undefined || ui.polyhedra.length > 0;
   const scene = useMemo(
-    () => ok && buildScene(ok, { ...DEFAULT_SCENE, bonds: ui.bonds, boundary: ui.boundary, repeat: ui.repeat }),
-    [ok, ui.bonds, ui.boundary, ui.repeat],
+    () => ok && buildScene(ok, { ...DEFAULT_SCENE, bonds: ui.bonds, boundary: ui.boundary, repeat: ui.repeat, complete: ui.boundary || centresOn, neighbours: true, bondTolerance: ui.bondTolerance }),
+    [ok, ui.bonds, ui.boundary, ui.repeat, ui.bondTolerance, centresOn],
   );
+  const suggested = useMemo(() => (scene ? suggestCentres(scene) : []), [scene]);
+  const centres = useMemo(() => new Set(ui.polyhedra ?? suggested), [ui.polyhedra, suggested]);
+  const polyhedra = useMemo(() => (scene ? buildPolyhedra(scene, centres) : []), [scene, centres]);
 
   useEffect(() => {
     if (!ok || !host.current) return;
@@ -69,11 +79,11 @@ export function ViewerApp() {
     // Refit when the supercell changes; keep the view while the file is edited.
     const fitKey = ui.repeat.join('x');
     const refit = fitted.current !== fitKey;
-    renderer.current.set(ok, scene, { repeat: ui.repeat, cell: ui.cell, atomScale: ui.atomScale }, refit);
+    renderer.current.set(ok, scene, { repeat: ui.repeat, cell: ui.cell, atomScale: ui.atomScale, polyhedra, polyOpacity: ui.polyOpacity }, refit);
     if (refit) focused.current = undefined; // centre on the selected atom again below
     fitted.current = fitKey;
     setHover(undefined);
-  }, [ok, scene, ui.cell, ui.atomScale, ui.repeat]);
+  }, [ok, scene, polyhedra, ui.cell, ui.atomScale, ui.repeat, ui.polyOpacity]);
 
   // The atom on the cursor's line, and its copy in the first cell of the scene.
   const selected = useMemo(() => {
@@ -136,7 +146,7 @@ export function ViewerApp() {
               <input type="checkbox" checked={ui.bonds} onChange={(e) => set('bonds', e.target.checked)} />
               Bonds
             </label>
-            <label title="Also draw the periodic images of atoms on a face, edge or corner of the cell">
+            <label title="Also draw the periodic images of atoms on a face, edge or corner of the cell, and the atoms just outside it that are bonded to atoms inside">
               <input type="checkbox" checked={ui.boundary} onChange={(e) => set('boundary', e.target.checked)} />
               Boundary atoms
             </label>
@@ -160,6 +170,10 @@ export function ViewerApp() {
                 />
               ))}
             </span>
+            <label title="Bonded when the distance is below the sum of the covalent radii plus this tolerance (Å). Bonds and polyhedra follow it.">
+              Bond tolerance
+              <input type="range" min={0} max={1} step={0.05} value={ui.bondTolerance} onChange={(e) => set('bondTolerance', Number(e.target.value))} />
+            </label>
             <label title="Atom size">
               Size
               <input type="range" min={0.4} max={2} step={0.1} value={ui.atomScale} onChange={(e) => set('atomScale', Number(e.target.value))} />
@@ -174,6 +188,23 @@ export function ViewerApp() {
                 Reset view
               </button>
             </span>
+          </div>
+          <div className="viewer-toolbar polyhedra" title="Draw a coordination polyhedron around every atom of the chosen elements: its corners are the bonded neighbours">
+            <span>Polyhedra</span>
+            {composition(ok).map(({ element }) => (
+              <label key={element} className={suggested.includes(element) ? 'suggested' : undefined}>
+                <input
+                  type="checkbox"
+                  checked={centres.has(element)}
+                  onChange={(e) => set('polyhedra', [...composition(ok).map((c) => c.element).filter((x) => (x === element ? e.target.checked : centres.has(x)))])}
+                />
+                {element}
+              </label>
+            ))}
+            <label title="Opacity of the polyhedron faces">
+              Opacity
+              <input type="range" min={0.1} max={0.9} step={0.05} value={ui.polyOpacity} onChange={(e) => set('polyOpacity', Number(e.target.value))} />
+            </label>
           </div>
           {scene?.bondsSkipped && <p className="muted">Bonds are not drawn for this many atoms.</p>}
         </>
@@ -192,7 +223,7 @@ export function ViewerApp() {
       >
         {hovered && ok && hover && (
           <div className="atom-tip" style={{ left: hover.x + 14, top: hover.y + 14 }}>
-            <AtomTip structure={ok} atom={hovered.atom} frac={hovered.frac} cart={hovered.cart} image={hovered.image} />
+            <AtomTip structure={ok} atom={hovered.atom} frac={hovered.frac} cart={hovered.cart} image={hovered.image} outside={hovered.outside} />
           </div>
         )}
       </div>
@@ -226,13 +257,13 @@ function Summary({ structure }: { structure: ViewStructure }) {
   );
 }
 
-function AtomTip({ structure, atom, frac, cart, image }: { structure: ViewStructure; atom: number; frac: Vec3; cart: Vec3; image: boolean }) {
+function AtomTip({ structure, atom, frac, cart, image, outside }: { structure: ViewStructure; atom: number; frac: Vec3; cart: Vec3; image: boolean; outside: boolean }) {
   const a = structure.atoms[atom];
   return (
     <>
       <b>{a.element}</b> #{atom + 1}
       {a.label !== a.element && ` (${a.label})`}
-      {image && <span className="muted"> · image</span>}
+      {image && <span className="muted"> · {outside ? 'outside the cell' : 'image'}</span>}
       <br />
       frac {frac.map((x) => fmt(x)).join('  ')}
       <br />

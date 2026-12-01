@@ -157,8 +157,10 @@ The table is generated with `node scripts/fetch-abinit-variables.mjs`, which rea
 *Open Structure Viewer* (the button in the editor title, or *Open With…*) shows the crystal structure of a POSCAR, CONTCAR or pw.x input in 3D, in the style of Crystal Toolkit:
 
 - Atoms in Jmol colours, sized by covalent radius, with the unit cell outline and an a/b/c axes indicator.
-- Bonds between atoms closer than the sum of their covalent radii (Cordero et al. 2008) plus 0.45 Å; no bonds between two metals. Bonds that leave the cell are drawn up to their midpoint.
+- Bonds between atoms closer than the sum of their covalent radii (Cordero et al. 2008) plus a tolerance (0.45 Å by default, adjustable); no bonds between two metals.
 - Periodic images of atoms on the cell's faces, edges and corners, and supercells up to 6×6×6.
+- *Boundary atoms* also draws the atoms just outside the cell that are bonded to an atom inside it (one shell), so no bond stops at the cell wall and the atoms at the boundary have their whole coordination.
+- *Polyhedra*: a translucent coordination polyhedron (the convex hull of the bonded neighbours, with edges) around every atom of the elements you tick. Metals with four or more non-metal neighbours are ticked at first and underlined. Polyhedra at the cell boundary are complete because of the neighbours outside it. Between 4 and 16 corners; atoms of the same element are not corners. The opacity and the bond tolerance are sliders.
 - Drag to rotate, right-drag to pan, scroll to zoom; buttons to look down a, b or c.
 - Hover an atom for its number, species and fractional and Cartesian coordinates; click it to select its line in the text editor.
 - The atom on the text cursor's line is the centre of rotation: moving the cursor to another atom glides the view over to it, keeping the angle and zoom you set. Editing that atom's coordinates (or the cell) moves the centre along with it.

@@ -90,11 +90,18 @@ export interface SceneOptions {
   /** Also draw the images of atoms that sit on a face, edge or corner of the (super)cell. */
   boundary: boolean;
   bonds: boolean;
+  /**
+   * Also draw the atoms outside the cell that are bonded to a drawn atom (one shell), so the atoms at the
+   * boundary have their whole coordination.
+   */
+  complete: boolean;
+  /** Find each drawn atom's bonded neighbours even when neither bonds nor completion are asked for (polyhedra need them). */
+  neighbours?: boolean;
   /** Bonded when the distance is below r₁ + r₂ + tolerance (Å, covalent radii). */
   bondTolerance: number;
 }
 
-export const DEFAULT_SCENE: SceneOptions = { repeat: [1, 1, 1], boundary: true, bonds: true, bondTolerance: 0.45 };
+export const DEFAULT_SCENE: SceneOptions = { repeat: [1, 1, 1], boundary: true, bonds: true, complete: true, bondTolerance: 0.45 };
 
 export interface SceneAtom {
   /** Index into ViewStructure.atoms. */
@@ -105,6 +112,14 @@ export interface SceneAtom {
   cart: Vec3;
   /** A periodic image rather than the atom itself. */
   image: boolean;
+  /** Added only because it is bonded to a drawn atom, and lies outside the (super)cell. */
+  outside: boolean;
+}
+
+/** A bonded neighbour of a drawn atom (Å). */
+export interface Neighbour {
+  element: string;
+  cart: Vec3;
 }
 
 /** Half a bond, drawn in the colour of the atom it starts at. */
@@ -117,6 +132,8 @@ export interface HalfBond {
 export interface Scene {
   atoms: SceneAtom[];
   bonds: HalfBond[];
+  /** The bonded neighbours of each drawn atom (same order as `atoms`; empty for atoms added outside the cell). */
+  neighbours: Neighbour[][];
   /** Bonds are left out above this many atoms. */
   bondsSkipped: boolean;
 }
@@ -125,6 +142,9 @@ export interface Scene {
 export const MAX_BOND_ATOMS = 20000;
 /** Non-metals and metalloids: a bond needs at least one of these (no metal–metal bonds, as in most crystal viewers). */
 const NONMETALS = new Set('H He B C N O F Ne Si P S Cl Ar Ge As Se Br Kr Sb Te I Xe At Rn'.split(' '));
+
+/** Non-metals and metalloids (the elements a bond needs one of). */
+export const isNonMetal = (element: string): boolean => NONMETALS.has(element);
 
 /** Whether two elements can be bonded. */
 export function bondable(a: string, b: string): boolean {
@@ -149,11 +169,11 @@ export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCE
   const R = options.repeat.map((r) => Math.max(1, Math.floor(r))) as Vec3;
   const atoms: SceneAtom[] = [];
   const byKey = new Map<string, number>();
-  const add = (atom: number, frac: Vec3, image: boolean) => {
+  const add = (atom: number, frac: Vec3, image: boolean, outside = false) => {
     const key = keyOf(frac);
     if (byKey.has(key)) return;
     byKey.set(key, atoms.length);
-    atoms.push({ atom, element: s.atoms[atom].element, frac, cart: toCart(frac, L), image });
+    atoms.push({ atom, element: s.atoms[atom].element, frac, cart: toCart(frac, L), image, outside });
   };
   const base = s.atoms.map((a) => a.frac.map(wrap) as Vec3);
   base.forEach((f, atom) => {
@@ -174,14 +194,39 @@ export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCE
       }
     }
   }
-  const scene: Scene = { atoms, bonds: [], bondsSkipped: false };
-  if (!options.bonds || atoms.length === 0) return scene;
+  const scene: Scene = { atoms, bonds: [], neighbours: [], bondsSkipped: false };
+  if (!(options.bonds || options.complete || options.neighbours) || atoms.length === 0) return scene;
   if (atoms.length > MAX_BOND_ATOMS) return { ...scene, bondsSkipped: true };
-  scene.bonds = findBonds(s, base, atoms, byKey, R, options.bondTolerance);
+  const drawn = atoms.length;
+  const near = findNeighbours(s, base, atoms, R, options.bondTolerance);
+  scene.neighbours = near.map((list) => list.map((n) => ({ element: n.element, cart: n.cart })));
+  if (options.complete) {
+    // One shell: the neighbours that are not drawn yet. They get no neighbours of their own.
+    for (const list of near) for (const n of list) add(n.atom, n.frac, true, true);
+    while (scene.neighbours.length < atoms.length) scene.neighbours.push([]);
+  }
+  if (options.bonds) {
+    const bonds = scene.bonds;
+    near.slice(0, drawn).forEach((list, pi) => {
+      const p = atoms[pi];
+      for (const n of list) {
+        const mid: Vec3 = [(p.cart[0] + n.cart[0]) / 2, (p.cart[1] + n.cart[1]) / 2, (p.cart[2] + n.cart[2]) / 2];
+        const qi = byKey.get(keyOf(n.frac));
+        if (qi === undefined) bonds.push({ from: p.cart, to: mid, element: p.element });
+        else if (qi > pi) bonds.push({ from: p.cart, to: mid, element: p.element }, { from: n.cart, to: mid, element: n.element });
+      }
+    });
+  }
   return scene;
 }
 
-function findBonds(s: ViewStructure, base: Vec3[], shown: SceneAtom[], byKey: Map<string, number>, R: Vec3, tolerance: number): HalfBond[] {
+interface Found extends Neighbour {
+  atom: number;
+  frac: Vec3;
+}
+
+/** For each drawn atom, the atoms bonded to it, among all periodic images (drawn or not). */
+function findNeighbours(s: ViewStructure, base: Vec3[], shown: SceneAtom[], R: Vec3, tolerance: number): Found[][] {
   const L = s.lattice;
   const radius = new Map<string, number>();
   for (const a of s.atoms) radius.set(a.element, covalentRadius(a.element));
@@ -208,8 +253,8 @@ function findBonds(s: ViewStructure, base: Vec3[], shown: SceneAtom[], byKey: Ma
         }
   });
 
-  const bonds: HalfBond[] = [];
-  shown.forEach((p, pi) => {
+  return shown.map((p) => {
+    const found: Found[] = [];
     const rp = radius.get(p.element)!;
     const g = p.cart.map((x) => Math.floor(x / cell));
     for (let dx = -1; dx <= 1; dx++)
@@ -219,14 +264,11 @@ function findBonds(s: ViewStructure, base: Vec3[], shown: SceneAtom[], byKey: Ma
             const d = norm([q.cart[0] - p.cart[0], q.cart[1] - p.cart[1], q.cart[2] - p.cart[2]]);
             const element = s.atoms[q.atom].element;
             if (d < 0.1 || d > rp + radius.get(element)! + tolerance || !bondable(p.element, element)) continue;
-            const mid: Vec3 = [(p.cart[0] + q.cart[0]) / 2, (p.cart[1] + q.cart[1]) / 2, (p.cart[2] + q.cart[2]) / 2];
-            const qi = byKey.get(keyOf(q.frac));
-            if (qi === undefined) bonds.push({ from: p.cart, to: mid, element: p.element });
-            else if (qi > pi) bonds.push({ from: p.cart, to: mid, element: p.element }, { from: q.cart, to: mid, element });
+            found.push({ atom: q.atom, frac: q.frac, cart: q.cart, element });
           }
         }
+    return found;
   });
-  return bonds;
 }
 
 /** Element counts in order of first appearance, e.g. "Fe6 O8". */

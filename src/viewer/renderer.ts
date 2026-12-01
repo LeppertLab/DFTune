@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { TrackballControls } from 'three/examples/jsm/controls/TrackballControls.js';
 import type { Vec3 } from '../core/poscar/parse';
 import { covalentRadius, elementColor } from '../core/structure/elementData';
+import type { Polyhedron } from '../core/structure/polyhedra';
 import type { Scene, ViewStructure } from '../core/structure/view';
 
 export interface DrawOptions {
@@ -12,6 +13,10 @@ export interface DrawOptions {
   cell: boolean;
   /** Multiplies the drawn atom radius (half the covalent radius). */
   atomScale: number;
+  /** Coordination polyhedra, drawn as translucent faces with edges. */
+  polyhedra?: Polyhedron[];
+  /** Opacity of the polyhedron faces (0–1). */
+  polyOpacity?: number;
 }
 
 const BOND_RADIUS = 0.11;
@@ -169,6 +174,8 @@ export class StructureRenderer {
       }
     }
 
+    this.addPolyhedra(options.polyhedra ?? [], options.polyOpacity ?? 0.45);
+
     // Cell outline: the unit cell, and the supercell when repeated.
     const foreground = new THREE.Color(cssColor('--vscode-foreground', '#888888'));
     const corners = (x: THREE.Vector3, y: THREE.Vector3, z: THREE.Vector3) => {
@@ -195,6 +202,32 @@ export class StructureRenderer {
     if (refit || !this.hasView) this.resetView();
     this.hasView = true;
     this.render();
+  }
+
+  /** One translucent mesh and one edge set per centre element. They are not picked: the atoms are. */
+  private addPolyhedra(polyhedra: Polyhedron[], opacity: number) {
+    const byElement = new Map<string, Polyhedron[]>();
+    for (const p of polyhedra) byElement.set(p.element, [...(byElement.get(p.element) ?? []), p]);
+    for (const [element, list] of byElement) {
+      const positions: number[] = [];
+      const edges: number[] = [];
+      for (const p of list) {
+        for (const [i, j, k] of p.triangles) for (const v of [i, j, k]) positions.push(...p.vertices[v]);
+        for (const [i, j] of p.edges) edges.push(...p.vertices[i], ...p.vertices[j]);
+      }
+      const color = new THREE.Color(elementColor(element));
+      const faces = new THREE.BufferGeometry();
+      faces.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      faces.computeVertexNormals();
+      const mesh = new THREE.Mesh(faces, new THREE.MeshPhongMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, shininess: 20 }));
+      mesh.renderOrder = 1;
+      this.content.add(mesh);
+      const lines = new THREE.BufferGeometry();
+      lines.setAttribute('position', new THREE.Float32BufferAttribute(edges, 3));
+      const outline = new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: color.clone().multiplyScalar(0.55) }));
+      outline.renderOrder = 2;
+      this.content.add(outline);
+    }
   }
 
   /** The default oblique view: c up, looking mostly along a. */

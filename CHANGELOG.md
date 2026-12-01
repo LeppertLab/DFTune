@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.1.0 (2026-12-01)
+
+### Added
+- **Structure viewer: atoms outside the cell.** *Boundary atoms* now also draws the atoms outside the cell that are bonded to an atom inside it (one shell), so bonds no longer stop at the cell wall.
+- **Structure viewer: coordination polyhedra.** A translucent polyhedron (convex hull of the bonded neighbours, with edges) around every atom of the elements you choose; metals with four or more non-metal neighbours are chosen at first. Polyhedra at the cell boundary are complete. Opacity slider.
+- **Structure viewer: bond tolerance slider** (it was fixed at 0.45 Å); bonds and polyhedra follow it.
+
 ## 4.0.3 (2026-11-26)
 
 ### Changed

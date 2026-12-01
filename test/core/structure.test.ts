@@ -46,8 +46,8 @@ describe('readStructure', () => {
 describe('buildScene', () => {
   it('adds the images of atoms on the cell boundary', () => {
     const s = read(fixture('POSCAR'), 'poscar');
-    expect(buildScene(s, { ...DEFAULT_SCENE, boundary: false }).atoms).toHaveLength(14);
-    const scene = buildScene(s, { ...DEFAULT_SCENE, bonds: false });
+    expect(buildScene(s, { ...DEFAULT_SCENE, boundary: false, complete: false }).atoms).toHaveLength(14);
+    const scene = buildScene(s, { ...DEFAULT_SCENE, bonds: false, complete: false });
     // The atom at the origin sits on all eight corners.
     expect(scene.atoms.filter((a) => a.atom === 0)).toHaveLength(8);
     expect(scene.atoms.filter((a) => !a.image)).toHaveLength(14);
@@ -55,12 +55,12 @@ describe('buildScene', () => {
 
   it('repeats the cell into a supercell', () => {
     const s = read(fixture('qe/si.scf.in'), 'qe');
-    expect(buildScene(s, { ...DEFAULT_SCENE, repeat: [2, 2, 2], boundary: false }).atoms).toHaveLength(16);
+    expect(buildScene(s, { ...DEFAULT_SCENE, repeat: [2, 2, 2], boundary: false, complete: false }).atoms).toHaveLength(16);
   });
 
   it('bonds every silicon atom to its four neighbours', () => {
     const s = read(fixture('qe/si.scf.in'), 'qe');
-    const scene = buildScene(s, { ...DEFAULT_SCENE, boundary: false });
+    const scene = buildScene(s, { ...DEFAULT_SCENE, boundary: false, complete: false });
     for (const atom of scene.atoms) {
       const halves = scene.bonds.filter((b) => b.from === atom.cart);
       expect(halves).toHaveLength(4);

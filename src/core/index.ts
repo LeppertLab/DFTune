@@ -101,4 +101,5 @@ export * from './molgw/validate';
 export * from './molgw/hover';
 export * from './molgw/format';
 export * from './structure/view';
+export * from './structure/polyhedra';
 export * from './structure/elementData';

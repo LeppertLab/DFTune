@@ -7,22 +7,16 @@ import type { Vec3 } from '../core/poscar/parse';
 import { describeCell } from '../core/qe/structure';
 import { elementColor } from '../core/structure/elementData';
 import { buildPolyhedra } from '../core/structure/polyhedra';
-import { buildScene, composition, DEFAULT_VIEWER_SETTINGS, readStructure, type ViewStructure } from '../core/structure/view';
+import { buildScene, composition, DEFAULT_VIEWER_SETTINGS, readStructure, type ViewerSettings, type ViewStructure } from '../core/structure/view';
 import { loadUiState, vscode } from '../webview/vscode';
 import { StructureRenderer } from './renderer';
 
+/** Per viewer; the checkboxes are `dftune.viewer.*` settings and shared by all viewers. */
 interface UiState {
-  bonds: boolean;
-  cell: boolean;
   repeat: Vec3;
-  atomScale: number;
-  /** Set when the user changed it in the viewer; until then the `dftune.viewer.*` setting applies. */
-  polyhedra?: boolean;
-  polyOpacity?: number;
-  bondTolerance?: number;
 }
 
-const DEFAULT_UI: UiState = { bonds: true, cell: true, repeat: [1, 1, 1], atomScale: 1 };
+const DEFAULT_UI: UiState = { repeat: [1, 1, 1] };
 
 type Update = Extract<ToWebviewStructure, { type: 'update-structure' }>;
 
@@ -43,7 +37,10 @@ export function ViewerApp() {
 
   useEffect(() => {
     const onMessage = (e: MessageEvent<ToWebviewStructure>) => {
-      if (e.data?.type === 'update-structure') setMessage(e.data);
+      if (e.data?.type === 'update-structure') {
+        setMessage(e.data);
+        setLocal({});
+      }
       else if (e.data?.type === 'select-structure') setCursor(e.data.offset);
     };
     window.addEventListener('message', onMessage);
@@ -57,16 +54,18 @@ export function ViewerApp() {
 
   const structure = useMemo(() => (message ? readStructure(message.text, message.format, message.speciesHint) : undefined), [message]);
   const ok = structure && !('error' in structure) ? structure : undefined;
-  const settings = message?.settings ?? DEFAULT_VIEWER_SETTINGS;
-  const showPolyhedra = ui.polyhedra ?? settings.polyhedra;
-  const opacity = ui.polyOpacity ?? settings.polyhedraOpacity;
-  const tolerance = ui.bondTolerance ?? settings.bondTolerance;
+  // A click shows at once; the setting it writes comes back with the next message and replaces it.
+  const [local, setLocal] = useState<Partial<ViewerSettings>>({});
+  const settings = { ...(message?.settings ?? DEFAULT_VIEWER_SETTINGS), ...local };
+  const showPolyhedra = settings.polyhedra;
+  const opacity = settings.polyhedraOpacity;
+  const tolerance = settings.bondTolerance;
   const scene = useMemo(
     () =>
       ok &&
       buildScene(ok, {
         repeat: ui.repeat,
-        bonds: ui.bonds,
+        bonds: settings.bonds,
         bondTolerance: tolerance,
         bondLengths: settings.bondLengths,
         adaptiveBonds: settings.adaptiveBonds,
@@ -74,7 +73,7 @@ export function ViewerApp() {
         searchDepth: settings.searchDepth,
         polyhedraCentres: settings.polyhedraCentres,
       }),
-    [ok, ui.bonds, ui.repeat, tolerance, settings.bondLengths, settings.adaptiveBonds, settings.searchMargin, settings.searchDepth, settings.polyhedraCentres],
+    [ok, settings.bonds, ui.repeat, tolerance, settings.bondLengths, settings.adaptiveBonds, settings.searchMargin, settings.searchDepth, settings.polyhedraCentres],
   );
   const polyhedra = useMemo(() => (scene && showPolyhedra ? buildPolyhedra(scene, settings.polyhedraCentres) : []), [scene, showPolyhedra, settings.polyhedraCentres]);
 
@@ -89,11 +88,11 @@ export function ViewerApp() {
     // Refit when the supercell changes; keep the view while the file is edited.
     const fitKey = ui.repeat.join('x');
     const refit = fitted.current !== fitKey;
-    renderer.current.set(ok, scene, { repeat: ui.repeat, cell: ui.cell, atomScale: ui.atomScale, polyhedra, polyOpacity: opacity }, refit);
+    renderer.current.set(ok, scene, { repeat: ui.repeat, cell: settings.unitCell, atomScale: settings.atomSize, polyhedra, polyOpacity: opacity }, refit);
     if (refit) focused.current = undefined; // centre on the selected atom again below
     fitted.current = fitKey;
     setHover(undefined);
-  }, [ok, scene, polyhedra, opacity, ui.cell, ui.atomScale, ui.repeat]);
+  }, [ok, scene, polyhedra, opacity, settings.unitCell, settings.atomSize, ui.repeat]);
 
   // The atom on the cursor's line, and its copy in the first cell of the scene.
   const selected = useMemo(() => {
@@ -103,8 +102,8 @@ export function ViewerApp() {
   const selectedIndex = scene && selected !== undefined ? scene.atoms.findIndex((a) => a.atom === selected && !a.image) : -1;
 
   useEffect(() => {
-    renderer.current?.setSelected(selectedIndex < 0 ? undefined : selectedIndex, ui.atomScale);
-  }, [scene, selectedIndex, ui.atomScale]);
+    renderer.current?.setSelected(selectedIndex < 0 ? undefined : selectedIndex, settings.atomSize);
+  }, [scene, selectedIndex, settings.atomSize]);
 
   // Moving the cursor to another atom centres rotation on it, and editing that atom's coordinates
   // (or the cell) moves the centre along with it; the angle and zoom stay as they are. Other edits
@@ -123,12 +122,16 @@ export function ViewerApp() {
 
   if (!message) return <div className="loading">Loading…</div>;
   const set = <K extends keyof UiState>(key: K, value: UiState[K]) => setUi((u) => ({ ...u, [key]: value }));
+  const toggle = (key: 'bonds' | 'polyhedra' | 'unitCell', value: boolean) => {
+    setLocal((l) => ({ ...l, [key]: value }));
+    vscode.postMessage({ type: 'set-viewer-setting', key, value });
+  };
   const hovered = hover && scene?.atoms[hover.index];
 
   const onMove = (e: React.PointerEvent) => {
     if (e.buttons) return; // rotating
     const index = renderer.current?.pick(e.clientX, e.clientY);
-    renderer.current?.setHighlight(index, ui.atomScale);
+    renderer.current?.setHighlight(index, settings.atomSize);
     const rect = host.current!.getBoundingClientRect();
     setHover(index === undefined ? undefined : { index, x: e.clientX - rect.left, y: e.clientY - rect.top });
   };
@@ -153,11 +156,15 @@ export function ViewerApp() {
         <>
           <div className="viewer-toolbar">
             <label>
-              <input type="checkbox" checked={ui.bonds} onChange={(e) => set('bonds', e.target.checked)} />
+              <input type="checkbox" checked={settings.bonds} onChange={(e) => toggle('bonds', e.target.checked)} />
               Bonds
             </label>
+            <label title="Draw a coordination polyhedron around the cations: its corners are the anions bonded to it (which elements: the dftune.viewer settings)">
+              <input type="checkbox" checked={showPolyhedra} onChange={(e) => toggle('polyhedra', e.target.checked)} />
+              Polyhedra
+            </label>
             <label>
-              <input type="checkbox" checked={ui.cell} onChange={(e) => set('cell', e.target.checked)} />
+              <input type="checkbox" checked={settings.unitCell} onChange={(e) => toggle('unitCell', e.target.checked)} />
               Unit cell
             </label>
             <span className="repeat" title="Supercell: repetitions along a, b and c">
@@ -176,23 +183,6 @@ export function ViewerApp() {
                 />
               ))}
             </span>
-            <label title="Draw a coordination polyhedron around every cation: its corners are the anions bonded to it (which elements: the dftune.viewer settings)">
-              <input type="checkbox" checked={showPolyhedra} onChange={(e) => set('polyhedra', e.target.checked)} />
-              Polyhedra
-            </label>
-            {showPolyhedra && (
-              <label title="Opacity of the polyhedron faces">
-                <input type="range" min={0.1} max={0.9} step={0.05} value={opacity} onChange={(e) => set('polyOpacity', Number(e.target.value))} />
-              </label>
-            )}
-            <label title="Bonded when the distance is below the sum of the covalent radii plus this tolerance (Å). Bonds and polyhedra follow it.">
-              Bond tolerance
-              <input type="range" min={0} max={1} step={0.05} value={tolerance} onChange={(e) => set('bondTolerance', Number(e.target.value))} />
-            </label>
-            <label title="Atom size">
-              Size
-              <input type="range" min={0.4} max={2} step={0.1} value={ui.atomScale} onChange={(e) => set('atomScale', Number(e.target.value))} />
-            </label>
             <span className="views">
               {(['a', 'b', 'c'] as const).map((axis, i) => (
                 <button key={axis} className="secondary" title={`Look down ${axis}`} onClick={() => renderer.current?.viewAlong(i as 0 | 1 | 2)}>
@@ -214,7 +204,7 @@ export function ViewerApp() {
         hidden={!ok}
         onPointerMove={onMove}
         onPointerLeave={() => {
-          renderer.current?.setHighlight(undefined, ui.atomScale);
+          renderer.current?.setHighlight(undefined, settings.atomSize);
           setHover(undefined);
         }}
         onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}

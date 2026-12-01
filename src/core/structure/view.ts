@@ -87,6 +87,12 @@ function readQe(text: string): ViewStructure | { error: string } {
 
 /** How the viewer is set up (the `dftune.viewer.*` settings), and the defaults. */
 export interface ViewerSettings extends BondSettings {
+  /** Draw the bonds. */
+  bonds: boolean;
+  /** Draw the outline of the (super)cell. */
+  unitCell: boolean;
+  /** Multiplies the drawn atom radius (half the covalent radius). */
+  atomSize: number;
   /** Draw coordination polyhedra. */
   polyhedra: boolean;
   /** Elements that get a polyhedron; empty chooses them (metals and other cations with at least 3 anion neighbours). */
@@ -100,6 +106,9 @@ export interface ViewerSettings extends BondSettings {
 
 export const DEFAULT_VIEWER_SETTINGS: ViewerSettings = {
   ...DEFAULT_BOND_SETTINGS,
+  bonds: true,
+  unitCell: true,
+  atomSize: 1,
   polyhedra: false,
   polyhedraCentres: [],
   polyhedraOpacity: 0.45,

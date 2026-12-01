@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.0 (2026-12-01)
+
+### Changed
+- **Structure viewer toolbar tidied:** *Bonds*, *Polyhedra*, *Unit cell*, the supercell repetitions, a/b/c and *Reset view*. The size, polyhedra opacity and bond tolerance sliders are gone: they are the settings `dftune.viewer.atomSize`, `polyhedraOpacity` and `bondTolerance`.
+- **The checkboxes are now settings** (`dftune.viewer.bonds`, `polyhedra`, `unitCell`): a change in one viewer is kept and every viewer, including ones opened later, follows it. Only the supercell repetitions stay per viewer.
+- `bondTolerance` now says in its description that a metal left without any bond is still given its nearest shell while `adaptiveBonds` is on (this is why the slider did nothing for CsPbI₃).
+
 ## 4.2.2 (2026-12-01)
 
 ### Fixed

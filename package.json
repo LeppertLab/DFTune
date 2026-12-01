@@ -2,7 +2,7 @@
   "name": "dftune",
   "displayName": "DFTune",
   "description": "DFTune is a helper tool that helps with formatting, error checking, and adjusting of files related to first-principles codes, as well as a 3D structure viewer for coordinate files. The codes that are currently supported are VASP, Quantum ESPRESSO, BerkeleyGW, CASTEP, ABINIT, and MolGW. Works on remote hosts over SSH.",
-  "version": "4.2.2",
+  "version": "4.3.0",
   "publisher": "DaanHolleman",
   "icon": "images/icon.png",
   "license": "MIT",
@@ -434,10 +434,27 @@
     "configuration": {
       "title": "DFTune",
       "properties": {
+        "dftune.viewer.bonds": {
+          "type": "boolean",
+          "default": true,
+          "description": "Structure viewer: draw the bonds. The Bonds checkbox in the viewer changes this setting, so every viewer follows it."
+        },
+        "dftune.viewer.unitCell": {
+          "type": "boolean",
+          "default": true,
+          "description": "Structure viewer: draw the outline of the (super)cell. The Unit cell checkbox in the viewer changes this setting."
+        },
+        "dftune.viewer.atomSize": {
+          "type": "number",
+          "default": 1,
+          "minimum": 0.4,
+          "maximum": 2,
+          "description": "Structure viewer: multiplies the drawn size of the atoms (1 is half the covalent radius)."
+        },
         "dftune.viewer.polyhedra": {
           "type": "boolean",
           "default": false,
-          "description": "Structure viewer: draw coordination polyhedra when a viewer opens. The Polyhedra checkbox in the viewer switches them for that viewer."
+          "description": "Structure viewer: draw coordination polyhedra. The Polyhedra checkbox in the viewer changes this setting, so every viewer follows it."
         },
         "dftune.viewer.polyhedraCentres": {
           "type": "array",
@@ -459,7 +476,7 @@
           "default": 0.45,
           "minimum": 0,
           "maximum": 1.5,
-          "description": "Structure viewer: two atoms are bonded when they are closer than the sum of their covalent radii plus this (Å). A bond needs a non-metal. Bonds and polyhedra follow it."
+          "description": "Structure viewer: two atoms are bonded when they are closer than the sum of their covalent radii plus this (Å). A bond needs a non-metal. Bonds and polyhedra follow it. A metal that the rule leaves without any bond is still given its nearest shell while `adaptiveBonds` is on, whatever the tolerance."
         },
         "dftune.viewer.bondLengths": {
           "type": "object",

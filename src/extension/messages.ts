@@ -54,5 +54,7 @@ export type FromWebview =
   | { type: 'qeSet'; changes: QeChange[] }
   | { type: 'bgwSet'; changes: BgwChange[] }
   | { type: 'reveal'; offset: number; end?: number }
+  /** The viewer's checkboxes are settings: a change is kept in `dftune.viewer.<key>`, so every viewer follows it. */
+  | { type: 'set-viewer-setting'; key: 'bonds' | 'polyhedra' | 'unitCell'; value: boolean }
   /** A quick fix, computed by the webview on the text it last received. */
   | { type: 'applyEdit'; edit: TextEdit; text: string };

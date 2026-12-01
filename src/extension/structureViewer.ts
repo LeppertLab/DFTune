@@ -27,6 +27,9 @@ export function viewerSettings(uri?: vscode.Uri): ViewerSettings {
   for (const [k, v] of Object.entries(lengths && typeof lengths === 'object' ? lengths : {})) if (v === false || (typeof v === 'number' && v >= 0)) bondLengths[k] = v;
   const centres = c.get<unknown>('polyhedraCentres');
   return {
+    bonds: c.get<boolean>('bonds') ?? d.bonds,
+    unitCell: c.get<boolean>('unitCell') ?? d.unitCell,
+    atomSize: number('atomSize', d.atomSize, 0.4, 2),
     polyhedra: c.get<boolean>('polyhedra') ?? d.polyhedra,
     polyhedraCentres: Array.isArray(centres) ? centres.filter((x): x is string => typeof x === 'string') : d.polyhedraCentres,
     polyhedraOpacity: number('polyhedraOpacity', d.polyhedraOpacity, 0.1, 0.9),
@@ -85,6 +88,13 @@ export class StructureViewerProvider implements vscode.CustomTextEditorProvider 
           await post();
           const editor = vscode.window.visibleTextEditors.find((x) => same(x.document));
           if (editor) select(document.offsetAt(editor.selection.active));
+        }
+        if (msg.type === 'set-viewer-setting' && ['bonds', 'polyhedra', 'unitCell'].includes(msg.key) && typeof msg.value === 'boolean') {
+          // Where the setting is already set (folder, workspace), else the user's settings.
+          const c = vscode.workspace.getConfiguration('dftune.viewer', document.uri);
+          const at = c.inspect<boolean>(msg.key);
+          const target = at?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder : at?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+          await c.update(msg.key, msg.value, target);
         }
         if (msg.type === 'reveal') {
           const editor = await vscode.window.showTextDocument(document, { viewColumn: textColumn(document.uri), preserveFocus: false });

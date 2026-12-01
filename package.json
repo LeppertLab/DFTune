@@ -2,7 +2,7 @@
   "name": "dftune",
   "displayName": "DFTune",
   "description": "DFTune is a helper tool that helps with formatting, error checking, and adjusting of files related to first-principles codes, as well as a 3D structure viewer for coordinate files. The codes that are currently supported are VASP, Quantum ESPRESSO, BerkeleyGW, CASTEP, ABINIT, and MolGW. Works on remote hosts over SSH.",
-  "version": "4.3.1",
+  "version": "4.3.2",
   "publisher": "DaanHolleman",
   "icon": "images/icon.png",
   "license": "MIT",
@@ -107,11 +107,10 @@
           "*.pw.in",
           "pw.*.in",
           "pw_*.in",
-          "scf.in",
-          "scf.*.in",
-          "nscf.in",
-          "relax.in",
-          "vc-relax.in",
+          "scf*.in",
+          "nscf*.in",
+          "relax*.in",
+          "vc-relax*.in",
           "bands.in",
           "ph.in",
           "dos.in",
@@ -287,16 +286,19 @@
             "filenamePattern": "pw.*.in"
           },
           {
-            "filenamePattern": "scf.in"
+            "filenamePattern": "pw_*.in"
           },
           {
-            "filenamePattern": "nscf.in"
+            "filenamePattern": "scf*.in"
           },
           {
-            "filenamePattern": "relax.in"
+            "filenamePattern": "nscf*.in"
           },
           {
-            "filenamePattern": "vc-relax.in"
+            "filenamePattern": "relax*.in"
+          },
+          {
+            "filenamePattern": "vc-relax*.in"
           }
         ],
         "priority": "option"
@@ -370,16 +372,19 @@
             "filenamePattern": "pw.*.in"
           },
           {
-            "filenamePattern": "scf.in"
+            "filenamePattern": "pw_*.in"
           },
           {
-            "filenamePattern": "nscf.in"
+            "filenamePattern": "scf*.in"
           },
           {
-            "filenamePattern": "relax.in"
+            "filenamePattern": "nscf*.in"
           },
           {
-            "filenamePattern": "vc-relax.in"
+            "filenamePattern": "relax*.in"
+          },
+          {
+            "filenamePattern": "vc-relax*.in"
           }
         ],
         "priority": "option"

@@ -9,6 +9,7 @@ import { elementOf } from '../poscar/elements';
 import type { Fix } from '../validation/rules';
 import type { QeDoc } from './parse';
 import { Reader } from './reader';
+import { unquote } from './values';
 import type { Report } from './rules';
 import { functionalKey, type UpfInfo } from './upf';
 
@@ -17,6 +18,8 @@ export interface PseudoFile {
   status: 'ok' | 'missing' | 'unreadable';
   /** Directory the file was looked for in. */
   dir: string;
+  /** For a missing file: the folder of the input, when a file of that name is there (pw.x does not look there unless pseudo_dir points to it). */
+  nearby?: string;
   info?: UpfInfo;
 }
 
@@ -37,12 +40,12 @@ interface SpeciesRow {
   lineSpan: Span;
 }
 
-/** The label and file of each ATOMIC_SPECIES line. */
+/** The label and file of each ATOMIC_SPECIES line (QE reads them as list-directed Fortran strings, so quotes around them are not part of the name). */
 export function speciesRows(doc: QeDoc): SpeciesRow[] {
   const card = doc.cards.find((c) => c.name === 'ATOMIC_SPECIES');
   return (card?.lines ?? [])
     .filter((l) => l.tokens.length >= 3)
-    .map((l) => ({ label: l.tokens[0].text, file: l.tokens[2].text, labelSpan: l.tokens[0], fileSpan: l.tokens[2], lineSpan: { start: l.start, end: l.end } }));
+    .map((l) => ({ label: unquote(l.tokens[0].text), file: unquote(l.tokens[2].text), labelSpan: l.tokens[0], fileSpan: l.tokens[2], lineSpan: { start: l.start, end: l.end } }));
 }
 
 export function checkPseudos(doc: QeDoc, lookup: PseudoLookup, report: Report) {
@@ -53,7 +56,8 @@ export function checkPseudos(doc: QeDoc, lookup: PseudoLookup, report: Report) {
   for (const { row, file } of found) {
     if (!file) continue;
     if (file.status === 'missing') {
-      report('warning', 'qe-pseudo-missing', `Pseudopotential file ${row.file} not found in ${file.dir}. pw.x stops without it (check pseudo_dir; the directory is relative to where pw.x runs).`, row.fileSpan);
+      const hint = file.nearby ? ` A file of that name is in ${file.nearby}, the folder of the input: pw.x looks only in pseudo_dir, so point pseudo_dir there (pseudo_dir = './') or move the file.` : '';
+      report('warning', 'qe-pseudo-missing', `Pseudopotential file ${row.file} not found in ${file.dir}. pw.x stops without it (check pseudo_dir; the directory is relative to where pw.x runs).${hint}`, row.fileSpan);
       continue;
     }
     const info = file.info;

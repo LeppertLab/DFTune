@@ -58,7 +58,13 @@ export async function findPseudos(input: vscode.Uri, text: string, parsed?: QeDo
   await Promise.all(
     [...new Set(rows.map((r) => r.file))].map(async (file) => {
       const { found, info } = await readHeader(vscode.Uri.joinPath(dir, file));
-      lookup.set(file, { status: !found ? 'missing' : info ? 'ok' : 'unreadable', dir: dir.path, info });
+      let nearby: string | undefined;
+      if (!found) {
+        // A file next to the input is not found by pw.x (it looks in pseudo_dir only): say so, it is a common slip.
+        const beside = vscode.Uri.joinPath(input, '..');
+        if (beside.path !== dir.path && (await readHeader(vscode.Uri.joinPath(beside, file))).found) nearby = beside.path;
+      }
+      lookup.set(file, { status: !found ? 'missing' : info ? 'ok' : 'unreadable', dir: dir.path, info, ...(nearby && { nearby }) });
     }),
   );
   return lookup;

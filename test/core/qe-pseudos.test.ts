@@ -127,3 +127,22 @@ describe('pseudopotential checks', () => {
     expect(qeHover(doc, 'pw', text.indexOf('Si 28.086'))).toBeUndefined();
   });
 });
+
+describe('quoted file names and files beside the input', () => {
+  it("takes the file name of ATOMIC_SPECIES without its quotes, as QE's list-directed read does", () => {
+    const quoted = input({ species: "Si 28.086 'Si.UPF'" });
+    expect(codes(quoted, { 'Si.UPF': ok(SI) })).toEqual([]);
+    // Looked up under the unquoted name: a lookup keyed by the quoted text finds nothing.
+    expect(codes(quoted, { "'Si.UPF'": ok(SI) })).toEqual([]);
+    const double = input({ species: 'Si 28.086 "Si.UPF"' });
+    expect(codes(double, { 'Si.UPF': { status: 'missing', dir: '/pp' } })).toEqual(['qe-pseudo-missing']);
+  });
+
+  it('says when a missing file is next to the input, where pw.x does not look', () => {
+    const d = check(input(), { 'Si.UPF': { status: 'missing', dir: '/work', nearby: '/work/scf' } });
+    expect(d).toHaveLength(1);
+    expect(d[0].message).toMatch(/not found in \/work\./);
+    expect(d[0].message).toMatch(/in \/work\/scf, the folder of the input/);
+    expect(check(input(), { 'Si.UPF': { status: 'missing', dir: '/work' } })[0].message).not.toMatch(/folder of the input/);
+  });
+});

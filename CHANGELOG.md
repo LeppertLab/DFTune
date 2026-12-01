@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.3.2 (2026-12-01)
+
+### Fixed
+- **Quantum ESPRESSO: pseudopotentials written in quotes were never found.** `Li 6.941 'Li.upf'` is valid (QE reads the field as a Fortran string, quotes dropped), but DFTune looked for a file named `'Li.upf'` with the quote characters, so every such file was reported missing. The same went for the element guess in the structure viewer.
+- **The editor menu (QE Builder, Structure Viewer, *Open With…*) is offered for every usual name of a pw.x input.** It was missing for `scf.1.in`, `scf-LiF.in`, `nscf.2.in`, `relax.1.in`, `pw_si.in` and the like, because the list of names only had the exact `scf.in`. The patterns are now `scf*.in`, `nscf*.in`, `relax*.in`, `vc-relax*.in`, `pw.*.in`, `pw_*.in`, `*.pwi`, `*.pw.in`. A test checks that the language, the builder and the viewer agree.
+
+### Added
+- A missing pseudopotential that is in the folder of the input gets a hint: pw.x looks only in `pseudo_dir` (relative to where it runs), so a file beside the input is not found unless `pseudo_dir = './'`.
+
 ## 4.3.1 (2026-12-01)
 
 ### Fixed

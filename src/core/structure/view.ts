@@ -7,6 +7,7 @@ import { cross, det, norm, parsePoscar, type Vec3 } from '../poscar/parse';
 import { parseQe } from '../qe/parse';
 import { qeCell, qeStructure } from '../qe/structure';
 import { cardsOf } from '../qe/tags';
+import { unquote } from '../qe/values';
 import { AUTO_MAX_CORNERS, bondable, DEFAULT_BOND_SETTINGS, isCorner, isNonMetal, makeBondModel, searchFollows, type BondSettings } from './bonds';
 
 type Cell3 = [Vec3, Vec3, Vec3];
@@ -74,7 +75,7 @@ function readQe(text: string): ViewStructure | { error: string } {
   // Labels like "Fe1" name their element; otherwise the pseudopotential file usually does.
   const pseudo = new Map<string, string>();
   for (const l of doc.cards.find((c) => c.name === 'ATOMIC_SPECIES')?.lines ?? []) {
-    if (l.tokens.length >= 3) pseudo.set(l.tokens[0].text, l.tokens[2].text);
+    if (l.tokens.length >= 3) pseudo.set(unquote(l.tokens[0].text), unquote(l.tokens[2].text));
   }
   const atoms = s.labels.map((label, i) => {
     const file = pseudo.get(label)?.split(/[\\/]/).pop();

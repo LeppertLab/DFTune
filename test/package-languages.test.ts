@@ -23,3 +23,23 @@ describe('language ids', () => {
     for (const id of grammars) expect(contributed, `grammar for unknown language "${id}"`).toContain(id);
   });
 });
+
+describe('file name patterns of pw.x inputs', () => {
+  const pkg = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8'));
+  const glob = (g: string) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$');
+  const matches = (patterns: string[], name: string) => patterns.some((p) => glob(p).test(name));
+  const language = (pkg.contributes.languages.find((l: { id: string }) => l.id === 'qe').filenamePatterns as string[]);
+  const editor = (type: string) => (pkg.contributes.customEditors.find((e: { viewType: string }) => e.viewType === type).selector as { filenamePattern: string }[]).map((s) => s.filenamePattern);
+
+  it('offers the builder and the viewer (the editor menu) for every usual name of a pw.x input', () => {
+    for (const name of ['scf.in', 'scf.1.in', 'scf.2.in', 'scf-LiF.in', 'scf_relaxed.in', 'nscf.in', 'nscf.3.in', 'relax.in', 'relax.2.in', 'vc-relax.in', 'vc-relax.1.in', 'pw.si.in', 'pw_si.in', 'si.pwi', 'si.pw.in']) {
+      expect(matches(language, name), `language ${name}`).toBe(true);
+      expect(matches(editor('dftune.qeBuilder'), name), `builder ${name}`).toBe(true);
+      expect(matches(editor('dftune.structureViewer'), name), `viewer ${name}`).toBe(true);
+    }
+  });
+
+  it('does not offer the pw.x builder for other programs', () => {
+    for (const name of ['ph.in', 'dos.in', 'projwfc.in', 'plotband.in', 'epsilon.inp']) expect(matches(editor('dftune.qeBuilder'), name), name).toBe(false);
+  });
+});

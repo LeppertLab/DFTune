@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.3.3 (2026-12-01)
+
+### Removed
+- The hint added in 4.3.2 to a missing pseudopotential that sits in the folder of the input (the message is back to the plain "not found in … check pseudo_dir").
+
 ## 4.3.2 (2026-12-01)
 
 ### Fixed

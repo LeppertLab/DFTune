@@ -18,8 +18,6 @@ export interface PseudoFile {
   status: 'ok' | 'missing' | 'unreadable';
   /** Directory the file was looked for in. */
   dir: string;
-  /** For a missing file: the folder of the input, when a file of that name is there (pw.x does not look there unless pseudo_dir points to it). */
-  nearby?: string;
   info?: UpfInfo;
 }
 
@@ -56,8 +54,7 @@ export function checkPseudos(doc: QeDoc, lookup: PseudoLookup, report: Report) {
   for (const { row, file } of found) {
     if (!file) continue;
     if (file.status === 'missing') {
-      const hint = file.nearby ? ` A file of that name is in ${file.nearby}, the folder of the input: pw.x looks only in pseudo_dir, so point pseudo_dir there (pseudo_dir = './') or move the file.` : '';
-      report('warning', 'qe-pseudo-missing', `Pseudopotential file ${row.file} not found in ${file.dir}. pw.x stops without it (check pseudo_dir; the directory is relative to where pw.x runs).${hint}`, row.fileSpan);
+      report('warning', 'qe-pseudo-missing', `Pseudopotential file ${row.file} not found in ${file.dir}. pw.x stops without it (check pseudo_dir; the directory is relative to where pw.x runs).`, row.fileSpan);
       continue;
     }
     const info = file.info;

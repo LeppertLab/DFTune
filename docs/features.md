@@ -165,7 +165,7 @@ The table is generated with `node scripts/fetch-abinit-variables.mjs`, which rea
 - The atom on the text cursor's line is the centre of rotation: moving the cursor to another atom glides the view over to it, keeping the angle and zoom you set. Editing that atom's coordinates (or the cell) moves the centre along with it.
 - The view follows the text as you edit it. A VASP 4 POSCAR takes its species from the POTCAR next to it.
 
-The toolbar has *Bonds*, *Polyhedra*, *Unit cell*, the supercell repetitions, the a/b/c views and *Reset view*. The three checkboxes are settings (`dftune.viewer.bonds`, `polyhedra`, `unitCell`): a click writes the setting (to the folder or workspace settings if it is set there, else your user settings), so every viewer, open or opened later, follows it. The other settings are `atomSize`, `polyhedraCentres`, `polyhedraOpacity`, `bondTolerance`, `bondLengths`, `adaptiveBonds`, `searchMargin` and `searchDepth`. Only the supercell repetitions are per viewer.
+The toolbar has *Bonds*, *Polyhedra*, *Unit cell*, the supercell repetitions, the a/b/c views and *Reset view*, and a second row with the *Polyhedra opacity* and *Bond tolerance* sliders. The checkboxes and the two sliders are settings (`dftune.viewer.bonds`, `polyhedra`, `unitCell`, `polyhedraOpacity`, `bondTolerance`): a click, or releasing a slider, writes the setting (to the folder or workspace settings if it is set there, else your user settings), so every viewer, open or opened later, follows it. The other settings are `atomSize`, `polyhedraCentres`, `bondLengths`, `adaptiveBonds`, `searchMargin` and `searchDepth`. Only the supercell repetitions are per viewer.
 
 Everything is bundled (three.js), so it works offline over Remote-SSH like the builders.
 

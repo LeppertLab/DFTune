@@ -128,6 +128,9 @@ export function ViewerApp() {
     setLocal((l) => ({ ...l, [key]: value }));
     vscode.postMessage({ type: 'set-viewer-setting', key, value });
   };
+  // A slider moves the picture while it is dragged and is kept as a setting when it is released.
+  const slide = (key: 'polyhedraOpacity' | 'bondTolerance', value: number) => setLocal((l) => ({ ...l, [key]: value }));
+  const keep = (key: 'polyhedraOpacity' | 'bondTolerance') => vscode.postMessage({ type: 'set-viewer-setting', key, value: settings[key] });
   const hovered = hover && scene?.atoms[hover.index];
 
   const onMove = (e: React.PointerEvent) => {
@@ -195,6 +198,37 @@ export function ViewerApp() {
                 Reset view
               </button>
             </span>
+          </div>
+          <div className="viewer-toolbar">
+            <label title="Opacity of the polyhedron faces (dftune.viewer.polyhedraOpacity)">
+              Polyhedra opacity
+              <input
+                type="range"
+                min={0.1}
+                max={0.9}
+                step={0.05}
+                value={opacity}
+                disabled={!showPolyhedra}
+                onChange={(e) => slide('polyhedraOpacity', Number(e.target.value))}
+                onPointerUp={() => keep('polyhedraOpacity')}
+                onKeyUp={(e) => /^(Arrow|Home|End|Page)/.test(e.key) && keep('polyhedraOpacity')}
+              />
+              {opacity.toFixed(2)}
+            </label>
+            <label title="Bonded when the distance is below the sum of the covalent radii plus this tolerance (dftune.viewer.bondTolerance). A metal left without any bond keeps its nearest shell while dftune.viewer.adaptiveBonds is on, whatever the tolerance.">
+              Bond tolerance
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={tolerance}
+                onChange={(e) => slide('bondTolerance', Number(e.target.value))}
+                onPointerUp={() => keep('bondTolerance')}
+                onKeyUp={(e) => /^(Arrow|Home|End|Page)/.test(e.key) && keep('bondTolerance')}
+              />
+              {tolerance.toFixed(2)} Å
+            </label>
           </div>
           {scene?.bondsSkipped && <p className="muted">Bonds and atoms outside the cell are not drawn for this many atoms.</p>}
           {scene?.searchLimited && !scene.bondsSkipped && <p className="muted">The search for atoms outside the cell stopped early (too many atoms): lower dftune.viewer.searchDepth or searchMargin.</p>}

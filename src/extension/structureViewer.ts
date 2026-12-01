@@ -93,10 +93,15 @@ export class StructureViewerProvider implements vscode.CustomTextEditorProvider 
           const editor = vscode.window.visibleTextEditors.find((x) => same(x.document));
           if (editor) select(document.offsetAt(editor.selection.active));
         }
-        if (msg.type === 'set-viewer-setting' && ['bonds', 'polyhedra', 'unitCell'].includes(msg.key) && typeof msg.value === 'boolean') {
+        const flags = ['bonds', 'polyhedra', 'unitCell'];
+        const sliders: Record<string, [number, number]> = { polyhedraOpacity: [0.1, 0.9], bondTolerance: [0, 1.5] };
+        const valid =
+          msg.type === 'set-viewer-setting' &&
+          ((flags.includes(msg.key) && typeof msg.value === 'boolean') || (msg.key in sliders && typeof msg.value === 'number' && msg.value >= sliders[msg.key][0] && msg.value <= sliders[msg.key][1]));
+        if (msg.type === 'set-viewer-setting' && valid) {
           // Where the setting is already set (folder, workspace), else the user's settings.
           const c = vscode.workspace.getConfiguration('dftune.viewer', document.uri);
-          const at = c.inspect<boolean>(msg.key);
+          const at = c.inspect<boolean | number>(msg.key);
           const target = at?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder : at?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
           try {
             await c.update(msg.key, msg.value, target);

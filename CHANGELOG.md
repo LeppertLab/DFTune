@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.4.0 (2026-12-01)
+
+### Added
+- **Structure viewer: a second toolbar row with the *Polyhedra opacity* and *Bond tolerance* sliders** (they had moved to the settings only). The picture follows the slider as it moves; releasing it keeps the value in `dftune.viewer.polyhedraOpacity` or `bondTolerance`, like the checkboxes, so every viewer uses it. The opacity slider is disabled while *Polyhedra* is off.
+
 ## 4.3.4 (2026-12-01)
 
 Fixes from a code review of 4.0.3 to 4.3.3.

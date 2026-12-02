@@ -117,6 +117,22 @@ export function ViewerApp() {
     renderer.current ??= new StructureRenderer(host.current);
   }, [ok]);
   useEffect(() => () => renderer.current?.dispose(), []);
+  // The space bar plays and pauses a trajectory (not in a text or number box; a button or checkbox does its own click).
+  const playPause = useRef<() => void>(() => {});
+  playPause.current = () => (trajectory.playing ? trajectory.pause() : void trajectory.play());
+  const canPlay = !!trajectory.traj && trajectory.frames > 1;
+  useEffect(() => {
+    if (!canPlay) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(TEXTAREA|SELECT|BUTTON|A)$/.test(t.tagName) || (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range'))) return;
+      e.preventDefault();
+      playPause.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canPlay]);
   useEffect(() => {
     renderer.current?.setRotateSpeed(settings.rotateSpeed);
   }, [ok, settings.rotateSpeed]);

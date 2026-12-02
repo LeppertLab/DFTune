@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.3.4 (2026-12-02)
+
+### Added
+- **Trajectory viewer: the space bar plays and pauses** (issue #2), also after a click in the 3D view or on a slider. It leaves the number box, buttons and checkboxes to their own use of the key, and after the last frame it starts again from the first.
+
 ## 5.3.3 (2026-12-02)
 
 ### Changed

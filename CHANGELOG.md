@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.3.3 (2026-12-02)
+
+### Changed
+- **Structure viewer: the formula under the file name has subscript counts** (Pb<sub>4</sub>I<sub>16</sub>N<sub>8</sub>H<sub>96</sub>C<sub>64</sub>).
+
 ## 5.3.2 (2026-12-02)
 
 ### Fixed

@@ -347,9 +347,12 @@ export function ViewerApp() {
 }
 
 function Summary({ structure }: { structure: ViewStructure }) {
-  const formula = composition(structure)
-    .map(({ element, count }) => `${element}${count > 1 ? count : ''}`)
-    .join('');
+  const formula = composition(structure).map(({ element, count }) => (
+    <span key={element}>
+      {element}
+      {count > 1 && <sub>{count}</sub>}
+    </span>
+  ));
   const n = structure.atoms.length;
   return (
     <p className="muted">

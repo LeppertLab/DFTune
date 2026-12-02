@@ -22,4 +22,7 @@ describe('trajectory viewer contribution', () => {
     expect(props['dftune.viewer.playbackFps']).toMatchObject({ type: 'integer', default: DEFAULT_VIEWER_SETTINGS.playbackFps, minimum: 1, maximum: 60 });
     expect(props['dftune.viewer.playbackStride']).toMatchObject({ type: 'integer', default: DEFAULT_VIEWER_SETTINGS.playbackStride, minimum: 1, maximum: 10000 });
   });
+  it('has the ffmpeg setting of the video export, empty by default', () => {
+    expect(pkg.contributes.configuration.properties['dftune.viewer.ffmpegPath']).toMatchObject({ type: 'string', default: '' });
+  });
 });

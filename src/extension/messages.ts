@@ -43,7 +43,9 @@ export type ToWebviewStructure =
   /** Frames the webview asked for with `get-frames` (or all that changed): positions are fractional, atom by atom. */
   | { type: 'frames'; frames: TrajectoryFrame[] }
   /** The cursor moved in the text of a trajectory: show that frame and centre on that atom (-1: none). */
-  | { type: 'select-trajectory'; frame: number; atom: number };
+  | { type: 'select-trajectory'; frame: number; atom: number }
+  /** The state of a video export: ready for frames, a frame taken, finished, cancelled or failed. */
+  | { type: 'export-status'; status: 'ready' | 'ack' | 'done' | 'cancelled' | 'error'; message?: string };
 
 /** One frame of a trajectory as it goes to the webview. */
 export interface TrajectoryFrame {
@@ -80,5 +82,10 @@ export type FromWebview =
   | { type: 'get-frames'; indices: number[] }
   /** Click on an atom of a trajectory frame: select its line in the text. */
   | { type: 'reveal-atom'; frame: number; atom: number }
+  /** Rendering a trajectory to a video: start (the extension finds ffmpeg and says when it is ready), each frame as image bytes in base64, then finish or cancel. */
+  | { type: 'export-start'; fps: number }
+  | { type: 'export-frame'; data: string; extension: '.webp' | '.png' }
+  | { type: 'export-finish' }
+  | { type: 'export-cancel' }
   /** A quick fix, computed by the webview on the text it last received. */
   | { type: 'applyEdit'; edit: TextEdit; text: string };

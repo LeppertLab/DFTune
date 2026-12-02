@@ -360,6 +360,22 @@ export function useTrajectory(args: TrajectoryArgs) {
     cancelAnimationFrame(raf.current);
   }, []);
 
+  /** For rendering a video: frame `i` as a structure (waits for it), asking for the frames `ahead` too. */
+  const fetchFrame = useCallback(
+    async (i: number, ahead: number[]): Promise<ViewStructure | undefined> => {
+      shownRef.current = i; // the frames farthest from here are the ones dropped when the cache is full
+      request(ahead);
+      await ensure([i]);
+      return structureOf(i);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ensure, request],
+  );
+  /** After a video: back to the frame of the paused picture. */
+  const restoreFrame = useCallback(() => {
+    shownRef.current = frameRef.current;
+  }, []);
+
   const data = cache.current.get(frame);
   const made = useMemo(() => (traj && data ? frameStructure(traj.header, data) : undefined), [traj, data]);
   // A frame still on its way keeps the last picture instead of blanking the viewer.
@@ -368,5 +384,5 @@ export function useTrajectory(args: TrajectoryArgs) {
   const structure = made ?? (traj ? last.current : undefined);
   const label = cache.current.get(live ? shown : frame)?.label ?? '';
 
-  return { traj, frames, frame, shown, live, playing, epoch, atom, structure, label, play, pause, scrub, release, handle };
+  return { traj, frames, frame, shown, live, playing, epoch, atom, structure, label, play, pause, scrub, release, handle, fetchFrame, restoreFrame };
 }

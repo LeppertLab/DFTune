@@ -2,7 +2,7 @@
   "name": "dftune",
   "displayName": "DFTune",
   "description": "DFTune is a helper tool that helps with formatting, error checking, and adjusting of files related to first-principles codes, as well as a 3D structure viewer for coordinate files. The codes that are currently supported are VASP, Quantum ESPRESSO, BerkeleyGW, EPW, CASTEP, ABINIT, and MolGW. Works on remote hosts over SSH.",
-  "version": "5.3.4",
+  "version": "5.4.0",
   "publisher": "DaanHolleman",
   "icon": "images/icon.png",
   "license": "MIT",
@@ -542,6 +542,11 @@
           "minimum": 1,
           "maximum": 10000,
           "markdownDescription": "Structure viewer: trajectory playback shows every n-th frame (the stride slider of the playback bar changes it)."
+        },
+        "dftune.viewer.ffmpegPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Structure viewer: the ffmpeg that *Render* in the playback bar of a trajectory uses to make the video. Leave empty to use the `ffmpeg` on the PATH. It runs where the file is (on the remote machine over SSH)."
         },
         "dftune.viewer.rotateSpeed": {
           "type": "number",

@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.4.0 (2026-12-02)
+
+### Added
+- **Trajectory viewer: render to a video.** *Render video* in the playback bar writes the trajectory, with the speed and stride set there, to an H.264 `.mp4` next to the file. Every frame is drawn in full (the bonds and polyhedra of that frame), from the current camera, with progress, time left and a *Cancel* button that removes the partial file. The frames go as lossless WebP to `ffmpeg` (on the PATH, or `dftune.viewer.ffmpegPath`); without ffmpeg you can save the frames as images instead, with the command that makes the video.
+
 ## 5.3.4 (2026-12-02)
 
 ### Added

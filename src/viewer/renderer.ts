@@ -436,6 +436,21 @@ export class StructureRenderer {
   }
 
   /** Rings the atom (or nothing) with a translucent shell. */
+  /**
+   * The picture as an image file, on an opaque background (a CSS colour), at the size of the canvas: lossless WebP, or
+   * PNG where the browser cannot make it. The frame is drawn at once and the image taken in the same task.
+   */
+  async snapshot(background: string): Promise<{ blob: Blob; extension: '.webp' | '.png' }> {
+    this.renderer.setClearColor(new THREE.Color(background), 1);
+    cancelAnimationFrame(this.frame);
+    this.draw();
+    const blob = await new Promise<Blob | null>((resolve) => this.renderer.domElement.toBlob(resolve, 'image/webp', 1));
+    this.renderer.setClearColor(0x000000, 0);
+    this.render();
+    if (!blob) throw new Error('The browser could not make an image of the view.');
+    return { blob, extension: blob.type === 'image/webp' ? '.webp' : '.png' };
+  }
+
   /** How far a mouse movement turns the structure. */
   setRotateSpeed(speed: number) {
     this.controls.rotateSpeed = speed;

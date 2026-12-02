@@ -12,6 +12,7 @@ import { loadUiState, vscode } from '../webview/vscode';
 import { PlaybackBar } from './PlaybackBar';
 import { StructureRenderer } from './renderer';
 import { useTrajectory } from './useTrajectory';
+import { useVideoExport } from './useVideoExport';
 
 /** Per viewer; the checkboxes are `dftune.viewer.*` settings and shared by all viewers. */
 interface UiState {
@@ -100,9 +101,36 @@ export function ViewerApp() {
     initialFrame: ui.frame,
     onFrame: (frame) => setUi((u) => ({ ...u, frame })),
   });
-  trajectoryHandle.current = trajectory.handle;
+  const [notice, setNotice] = useState<string>();
+  const exporter = useVideoExport({
+    renderer,
+    background: () => {
+      // The colour behind the view: the first element up from it that has one.
+      for (let el: HTMLElement | null = host.current; el; el = el.parentElement) {
+        const c = getComputedStyle(el).backgroundColor;
+        if (c && !/rgba\(.*,\s*0\)$|transparent/.test(c)) return c;
+      }
+      return '#1e1e1e';
+    },
+    frames: trajectory.frames,
+    stride: settings.playbackStride,
+    fps: settings.playbackFps,
+    sceneOptions,
+    polyhedra: showPolyhedra,
+    polyhedraCentres: settings.polyhedraCentres,
+    drawOptions: { repeat: ui.repeat, cell: settings.unitCell, atomScale: settings.atomSize, polyOpacity: opacity },
+    fetchFrame: trajectory.fetchFrame,
+    onStart: () => {
+      setNotice(undefined);
+      trajectory.pause();
+    },
+    onEnd: trajectory.restoreFrame,
+    onMessage: (m) => setNotice(`Video: ${m}`),
+  });
+  trajectoryHandle.current = (m) => trajectory.handle(m) || exporter.handle(m);
   const isTrajectory = !!trajectory.traj;
-  const live = trajectory.live;
+  // While a trajectory plays or is rendered to a video, the picture is not the one of the paused frame.
+  const live = trajectory.live || exporter.active;
 
   const structure = useMemo(
     () => (isTrajectory ? trajectory.structure : message ? readStructure(message.text, message.format, message.speciesHint) : undefined),
@@ -119,7 +147,7 @@ export function ViewerApp() {
   useEffect(() => () => renderer.current?.dispose(), []);
   // The space bar plays and pauses a trajectory (not in a text or number box; a button or checkbox does its own click).
   const playPause = useRef<() => void>(() => {});
-  playPause.current = () => (trajectory.playing ? trajectory.pause() : void trajectory.play());
+  playPause.current = () => (exporter.active ? undefined : trajectory.playing ? trajectory.pause() : void trajectory.play());
   const canPlay = !!trajectory.traj && trajectory.frames > 1;
   useEffect(() => {
     if (!canPlay) return;
@@ -328,6 +356,7 @@ export function ViewerApp() {
           </div>
         )}
       </div>
+      {notice && <p className="viewer-error" role="alert">{notice}</p>}
       {trajectory.traj && trajectory.frames > 1 && (
         <PlaybackBar
           frames={trajectory.frames}
@@ -338,6 +367,9 @@ export function ViewerApp() {
           stride={settings.playbackStride}
           loop={ui.loop}
           onLoop={(v) => set('loop', v)}
+          rendering={exporter.progress}
+          onRender={exporter.start}
+          onCancelRender={exporter.cancel}
           onPlay={trajectory.play}
           onPause={trajectory.pause}
           onScrub={trajectory.scrub}

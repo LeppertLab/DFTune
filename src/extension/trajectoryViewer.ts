@@ -5,6 +5,7 @@ import { textColumn } from './incarEditor';
 import { findPotcar } from './inputs';
 import type { FromWebview, ToWebviewStructure, TrajectoryFrame } from './messages';
 import { saveViewerSetting, viewerSettings, TRAJECTORY_VIEW_TYPE } from './structureViewer';
+import { ffmpegWorks, VideoExport, type ExportResult } from './videoExport';
 
 /**
  * The viewer of an XDATCAR or XYZ trajectory. It reads the file itself instead of being given a text document, because
@@ -66,6 +67,57 @@ export class TrajectoryViewerProvider implements vscode.CustomReadonlyEditorProv
       postTrajectory();
     };
 
+    // Rendering to a video: the webview sends the frames, which go to ffmpeg (or to a folder when there is none).
+    let exporting: VideoExport | undefined;
+    const status = (state: 'ready' | 'ack' | 'done' | 'cancelled' | 'error', message?: string) => panel.webview.postMessage({ type: 'export-status', status: state, ...(message ? { message } : {}) } satisfies ToWebviewStructure);
+    const startExport = async (fps: number) => {
+      if (uri.scheme !== 'file') return status('error', 'Only files on disk can be rendered to a video.');
+      const request = { source: uri.fsPath, fps: Math.min(60, Math.max(1, Math.round(fps))), ffmpegPath: vscode.workspace.getConfiguration('dftune.viewer', uri).get<string>('ffmpegPath')?.trim() ?? '' };
+      try {
+        if (await ffmpegWorks(request.ffmpegPath)) exporting = await VideoExport.toVideo(request);
+        else {
+          const frames = 'Save the frames';
+          const choice = await vscode.window.showWarningMessage(
+            `DFTune could not run ffmpeg${request.ffmpegPath ? ` (${request.ffmpegPath})` : ''}, which makes the video.`,
+            { modal: true, detail: 'Install ffmpeg (or set dftune.viewer.ffmpegPath), or save the frames as images next to the trajectory and turn them into a video yourself.' },
+            frames,
+            'Open the setting',
+          );
+          if (choice === 'Open the setting') void vscode.commands.executeCommand('workbench.action.openSettings', 'dftune.viewer.ffmpegPath');
+          if (choice !== frames) return status('cancelled');
+          exporting = await VideoExport.toFrames(request);
+        }
+        status('ready');
+      } catch (e) {
+        exporting = undefined;
+        status('error', e instanceof Error ? e.message : String(e));
+      }
+    };
+    const finishExport = async () => {
+      const current = exporting;
+      exporting = undefined;
+      if (!current) return;
+      try {
+        const done: ExportResult = await current.finish();
+        status('done');
+        if (done.mode === 'video') {
+          const choice = await vscode.window.showInformationMessage(`DFTune: wrote ${vscode.workspace.asRelativePath(done.output)} (${done.frames} frames).`, 'Open', 'Reveal');
+          if (choice === 'Open') void vscode.env.openExternal(vscode.Uri.file(done.output));
+          if (choice === 'Reveal') void vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(done.output));
+        } else {
+          const choice = await vscode.window.showInformationMessage(`DFTune: saved ${done.frames} frames in ${vscode.workspace.asRelativePath(done.output)}. Make the video with: ${done.command}`, 'Copy the command');
+          if (choice === 'Copy the command' && done.command) void vscode.env.clipboard.writeText(done.command);
+        }
+      } catch (e) {
+        status('error', e instanceof Error ? e.message : String(e));
+      }
+    };
+    const cancelExport = async () => {
+      const current = exporting;
+      exporting = undefined;
+      await current?.cancel().catch(() => undefined);
+    };
+
     let timer: ReturnType<typeof setTimeout> | undefined;
     const later = (ms: number, f: () => void) => {
       if (timer) clearTimeout(timer);
@@ -106,6 +158,20 @@ export class TrajectoryViewerProvider implements vscode.CustomReadonlyEditorProv
           if (editor) select(editor.document.offsetAt(editor.selection.active));
         }
         await saveViewerSetting(msg, uri, postTrajectory);
+        if (msg.type === 'export-start') await startExport(msg.fps);
+        if (msg.type === 'export-frame' && exporting) {
+          try {
+            await exporting.write(Buffer.from(msg.data, 'base64'), msg.extension === '.png' ? '.png' : '.webp');
+            status('ack');
+          } catch (e) {
+            const failed = exporting;
+            exporting = undefined;
+            await failed.cancel().catch(() => undefined);
+            status('error', e instanceof Error ? e.message : String(e));
+          }
+        }
+        if (msg.type === 'export-finish') await finishExport();
+        if (msg.type === 'export-cancel') await cancelExport();
         if (msg.type === 'get-frames' && index) {
           const frames: TrajectoryFrame[] = [];
           for (const i of msg.indices) {
@@ -136,6 +202,7 @@ export class TrajectoryViewerProvider implements vscode.CustomReadonlyEditorProv
       if (timer) clearTimeout(timer);
       if (selectTimer) clearTimeout(selectTimer);
       latest++;
+      void exporting?.cancel().catch(() => undefined);
       disposables.forEach((d) => d.dispose());
     });
   }

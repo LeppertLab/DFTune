@@ -16,6 +16,10 @@ export interface PlaybackBarProps {
   stride: number;
   loop: boolean;
   onLoop: (loop: boolean) => void;
+  /** Rendering a video: how far it is, or nothing when it is not. */
+  rendering?: { done: number; total: number; remaining?: number };
+  onRender: () => void;
+  onCancelRender: () => void;
   onPlay: () => void;
   onPause: () => void;
   onScrub: (frame: number) => void;
@@ -23,6 +27,14 @@ export interface PlaybackBarProps {
   onFps: (fps: number) => void;
   onStride: (stride: number) => void;
   onKeep: (key: 'playbackFps' | 'playbackStride') => void;
+}
+
+/** 75 -> `1 min`, 4000 -> `1 h 7 min`. */
+function duration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s} s`;
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
 export function PlaybackBar(p: PlaybackBarProps) {
@@ -34,16 +46,17 @@ export function PlaybackBar(p: PlaybackBarProps) {
   const keyUp = (key: 'playbackFps' | 'playbackStride') => (e: React.KeyboardEvent) => /^(Arrow|Home|End|Page|Enter)/.test(e.key) && p.onKeep(key);
   return (
     <div className="playback" role="group" aria-label="Trajectory playback">
-      <button className="play" title={p.playing ? 'Pause' : 'Play'} aria-label={p.playing ? 'Pause' : 'Play'} onClick={p.playing ? p.onPause : p.onPlay}>
+      <button className="play" disabled={!!p.rendering} title={p.playing ? 'Pause' : 'Play'} aria-label={p.playing ? 'Pause' : 'Play'} onClick={p.playing ? p.onPause : p.onPlay}>
         {p.playing ? '❚❚' : '▶'}
       </button>
-      <button className={`loop${p.loop ? ' on' : ''}`} title={p.loop ? 'Looping: playback starts again after the last frame' : 'Loop: start again after the last frame'} aria-label="Loop" aria-pressed={p.loop} onClick={() => p.onLoop(!p.loop)}>
+      <button className={`loop${p.loop ? ' on' : ''}`} title={p.loop ? 'Looping: playback starts again after the last frame' : 'Loop: start again after the last frame'} disabled={!!p.rendering} aria-label="Loop" aria-pressed={p.loop} onClick={() => p.onLoop(!p.loop)}>
         ↻
       </button>
       <input
         className="frame-slider"
         type="range"
         aria-label="Frame"
+        disabled={!!p.rendering}
         min={0}
         max={Math.max(0, p.frames - 1)}
         step={Math.max(1, p.stride)}
@@ -58,13 +71,14 @@ export function PlaybackBar(p: PlaybackBarProps) {
       </span>
       <label title="Frames shown per second while playing (dftune.viewer.playbackFps)">
         Speed
-        <input type="range" min={1} max={60} step={1} value={p.fps} onChange={(e) => p.onFps(Number(e.target.value))} onPointerUp={() => p.onKeep('playbackFps')} onKeyUp={keyUp('playbackFps')} />
+        <input type="range" min={1} max={60} step={1} disabled={!!p.rendering} value={p.fps} onChange={(e) => p.onFps(Number(e.target.value))} onPointerUp={() => p.onKeep('playbackFps')} onKeyUp={keyUp('playbackFps')} />
         {p.fps} fps
       </label>
       <label title="Show every Nth frame (dftune.viewer.playbackStride)">
         Every
         <input
           type="number"
+          disabled={!!p.rendering}
           min={1}
           max={10000}
           value={p.stride}
@@ -74,6 +88,21 @@ export function PlaybackBar(p: PlaybackBarProps) {
         />
         frame
       </label>
+      {p.rendering ? (
+        <>
+          <span className="render-progress" role="status">
+            Rendering {n(p.rendering.done)} / {n(p.rendering.total)}
+            {p.rendering.remaining !== undefined && <span className="muted"> · {duration(p.rendering.remaining)} left</span>}
+          </span>
+          <button className="render" onClick={p.onCancelRender}>
+            Cancel
+          </button>
+        </>
+      ) : (
+        <button className="render" title="Render the whole trajectory to an H.264 video next to the file, with the speed and stride set here (needs ffmpeg)" onClick={p.onRender}>
+          Render video
+        </button>
+      )}
     </div>
   );
 }

@@ -40,7 +40,7 @@ body:
     id: version
     attributes:
       label: DFTune version
-      placeholder: e.g. 5.0.2
+      placeholder: latest
     validations:
       required: true
   - type: dropdown

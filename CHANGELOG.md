@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.1.0 (2026-12-02)
+
+### Added
+- **Structure viewer: trajectory playback** for XDATCAR (fixed or variable cell) and multi-frame XYZ / extended XYZ files. Open them with *Open With… → Trajectory Viewer*: a playback bar with play/pause, frame slider and counter (step or time when the file gives it), speed (`dftune.viewer.playbackFps`) and stride (`dftune.viewer.playbackStride`). Large files are indexed once and read frame by frame. While playing, bonds and polyhedra come from a few sampled frames so playback stays fast; pausing or releasing the slider draws the frame in full. Clicking an atom selects its line in that frame, and the text cursor moves the viewer to its frame.
+
 ## 5.0.3 (2026-12-02)
 
 ### Fixed

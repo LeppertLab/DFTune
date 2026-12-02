@@ -111,3 +111,36 @@ body,
   padding: 8px 10px;
   border-left: 2px solid var(--vscode-editorWarning-foreground);
 }
+
+/* The playback bar of a trajectory, under the 3D view. */
+.playback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.playback label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.playback .play {
+  min-width: 2.4em;
+  padding: 2px 10px;
+}
+
+.playback .frame-slider {
+  flex: 1 1 160px;
+  min-width: 120px;
+}
+
+.playback .frame-count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.playback input[type='number'] {
+  width: 4.6em;
+}

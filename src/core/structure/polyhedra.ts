@@ -15,6 +15,8 @@ export interface Polyhedron {
   element: string;
   /** Corners (Å). */
   vertices: Vec3[];
+  /** The atom (index into the structure) and image shift of each corner, as in `Neighbour`: they name the corner across frames. */
+  cornerIds: { atom: number; shift: Vec3 }[];
   /** Faces as corner indices, counter-clockwise seen from outside (a flat set of corners gives one face). */
   faces: number[][];
   /** The same faces as triangles, for drawing. */
@@ -94,7 +96,7 @@ function orderAround(points: Vec3[], index: number[], normal: Vec3): number[] {
 }
 
 /** The polyhedron of one centre and its bonded neighbours, or none when there are too few or too many corners. */
-export function polyhedronOf(centre: number, element: string, corners: Vec3[]): Polyhedron | undefined {
+export function polyhedronOf(centre: number, element: string, corners: Vec3[], ids: { atom: number; shift: Vec3 }[] = []): Polyhedron | undefined {
   if (corners.length < MIN_VERTICES || corners.length > MAX_VERTICES) return undefined;
   const faces = convexHull(corners);
   if (!faces.length) return undefined;
@@ -108,7 +110,7 @@ export function polyhedronOf(centre: number, element: string, corners: Vec3[]): 
       if (a !== b) edges.set(a < b ? `${a},${b}` : `${b},${a}`, a < b ? [a, b] : [b, a]);
     }
   }
-  return { centre, element, vertices: corners, faces, triangles, edges: [...edges.values()] };
+  return { centre, element, vertices: corners, cornerIds: ids, faces, triangles, edges: [...edges.values()] };
 }
 
 /**
@@ -123,9 +125,9 @@ export function buildPolyhedra(scene: Scene, centres: readonly string[] = []): P
   const out: Polyhedron[] = [];
   scene.atoms.forEach((a, i) => {
     if (!(a.depth === 0 || scene.complete[i]) || !wanted.has(a.element)) return;
-    const corners = (scene.neighbours[i] ?? []).filter((n) => isCorner(a.element, n.element)).map((n) => n.cart);
-    if (auto && corners.length > AUTO_MAX_CORNERS) return;
-    const p = polyhedronOf(i, a.element, corners);
+    const near = (scene.neighbours[i] ?? []).filter((n) => isCorner(a.element, n.element));
+    if (auto && near.length > AUTO_MAX_CORNERS) return;
+    const p = polyhedronOf(i, a.element, near.map((n) => n.cart), near.map((n) => ({ atom: n.atom, shift: n.shift })));
     if (p) out.push(p);
   });
   return out;

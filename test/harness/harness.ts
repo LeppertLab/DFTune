@@ -1,7 +1,7 @@
 // Runs the builder webview in a plain browser by standing in for the extension host:
 // it serves a fixture INCAR/POSCAR and applies `setTags` messages with the same core code.
 
-import { detectProgram, readKpoints, readPoscar, readPotcar, setTags, setVariables } from '../../src/core';
+import { atomOffsets, detectProgram, indexTrajectory, readFrameData, readKpoints, readPoscar, readPotcar, setTags, setVariables, trajectoryHeader, trajectoryKindOf, DEFAULT_VIEWER_SETTINGS } from '../../src/core';
 import type { FromWebview, ToWebview, ToWebviewQe, ToWebviewStructure } from '../../src/extension/messages';
 
 declare global {
@@ -69,9 +69,46 @@ async function mainViewer() {
   document.body.appendChild(script);
 }
 
+/** ?app=viewer&traj=demo/09-trajectories/XDATCAR_short (a path from the repo root): a trajectory, with this page as the extension host. */
+async function mainTrajectory(path: string) {
+  const text = await (await fetch(`/${path}`)).text();
+  const kind = trajectoryKindOf(path) ?? 'xdatcar';
+  const index = indexTrajectory(text, kind);
+  if ('error' in index) throw new Error(index.error);
+  const settings = { ...DEFAULT_VIEWER_SETTINGS };
+  const send = (msg: ToWebviewStructure) => window.postMessage(msg, '*');
+  let state: unknown;
+  window.acquireVsCodeApi = () => ({
+    postMessage(msg: FromWebview) {
+      if (msg.type === 'ready') send({ type: 'update-trajectory', fileName: path, header: trajectoryHeader(index), settings });
+      if (msg.type === 'get-frames') {
+        const frames = msg.indices.filter((i) => i >= 0 && i < index.frames).slice(0, 400).map((i) => {
+          const f = readFrameData(text, index, i);
+          return { index: i, positions: Array.from(f.positions), lattice: f.lattice.flat(), label: f.label, atoms: f.atoms };
+        });
+        setTimeout(() => send({ type: 'frames', frames }), 5);
+      }
+      if (msg.type === 'set-viewer-setting') {
+        (settings as Record<string, unknown>)[msg.key] = msg.value;
+        send({ type: 'update-trajectory', fileName: path, header: trajectoryHeader(index), settings: { ...settings } });
+      }
+      if (msg.type === 'reveal-atom') console.log('reveal', msg.frame, msg.atom, JSON.stringify(((o) => o && text.slice(o.start, o.end))(atomOffsets(text, index, msg.frame, msg.atom))));
+    },
+    getState: () => state,
+    setState: (s: unknown) => (state = s),
+  });
+  const css = document.createElement('link');
+  css.rel = 'stylesheet';
+  css.href = '/dist/viewer.css';
+  document.head.appendChild(css);
+  const script = document.createElement('script');
+  script.src = '/dist/viewer.js';
+  document.body.appendChild(script);
+}
+
 async function main() {
   if (params.get('app') === 'qe') return mainQe();
-  if (params.get('app') === 'viewer') return mainViewer();
+  if (params.get('app') === 'viewer') return params.get('traj') ? mainTrajectory(params.get('traj')!) : mainViewer();
   let text = await (await fetch(`/test/fixtures/${incarName}`)).text();
   const poscarResponse = await fetch('/test/fixtures/POSCAR');
   const poscarInfo = poscarResponse.ok && params.get('poscar') !== 'none' ? readPoscar(await poscarResponse.text()) : undefined;

@@ -3,3 +3,6 @@ dist/
 dev/
 *.vsix
 .vscode-test/
+
+# Full-size MD trajectories of demo/09-trajectories (tens to hundreds of MB); XDATCAR_short is the committed sample.
+demo/09-trajectories/XDATCAR.*.vasp

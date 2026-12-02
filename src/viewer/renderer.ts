@@ -6,7 +6,8 @@ import { TrackballControls } from 'three/examples/jsm/controls/TrackballControls
 import type { Vec3 } from '../core/poscar/parse';
 import { covalentRadius, elementColor } from '../core/structure/elementData';
 import type { Polyhedron } from '../core/structure/polyhedra';
-import type { Scene, ViewStructure } from '../core/structure/view';
+import type { LiveTopology } from '../core/structure/liveScene';
+import { toCart, type Scene, type ViewStructure } from '../core/structure/view';
 
 export interface DrawOptions {
   repeat: Vec3;
@@ -45,6 +46,12 @@ export class StructureRenderer {
   private readonly insetAxes = new THREE.Group();
   /** For picking: the instanced atom meshes and the scene-atom index of each instance. */
   private atomMeshes: { mesh: THREE.InstancedMesh; atoms: number[] }[] = [];
+  /** The bond meshes and, for each instance, its index in the scene's half-bonds (for the live update). */
+  private bondBuckets: { mesh: THREE.InstancedMesh; items: number[] }[] = [];
+  private polyGroups: { faces: THREE.BufferGeometry; lines: THREE.BufferGeometry; list: Polyhedron[] }[] = [];
+  private cellLine?: { line: THREE.LineSegments; repeat: Vec3 };
+  /** A trajectory being played: what is moved by `updateLive`. */
+  private live?: { topology: LiveTopology; polys: Polyhedron[]; atomScale: number };
   private sceneAtoms: Scene['atoms'] = [];
   private radius = 5;
   private center = new THREE.Vector3();
@@ -151,26 +158,18 @@ export class StructureRenderer {
 
     if (scene.bonds.length) {
       const cylinder = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
-      const bondsBy = new Map<string, Scene['bonds']>();
-      for (const b of scene.bonds) {
+      const bondsBy = new Map<string, number[]>();
+      scene.bonds.forEach((b, i) => {
         const list = bondsBy.get(b.element) ?? [];
-        list.push(b);
+        list.push(i);
         bondsBy.set(b.element, list);
-      }
-      const up = new THREE.Vector3(0, 1, 0);
-      const q = new THREE.Quaternion();
-      for (const [element, bonds] of bondsBy) {
-        const mesh = new THREE.InstancedMesh(cylinder, new THREE.MeshPhongMaterial({ color: elementColor(element), shininess: 30 }), bonds.length);
-        bonds.forEach((bond, k) => {
-          const from = v3(bond.from);
-          const dir = v3(bond.to).sub(from);
-          const len = dir.length();
-          q.setFromUnitVectors(up, dir.clone().normalize());
-          m.compose(from.clone().addScaledVector(dir, 0.5), q, new THREE.Vector3(BOND_RADIUS, len, BOND_RADIUS));
-          mesh.setMatrixAt(k, m);
-        });
+      });
+      for (const [element, items] of bondsBy) {
+        const mesh = new THREE.InstancedMesh(cylinder, new THREE.MeshPhongMaterial({ color: elementColor(element), shininess: 30 }), items.length);
+        items.forEach((i, k) => mesh.setMatrixAt(k, bondMatrix(scene.bonds[i].from, scene.bonds[i].to, m)));
         mesh.computeBoundingSphere();
         this.content.add(mesh);
+        this.bondBuckets.push({ mesh, items });
       }
     }
 
@@ -189,8 +188,11 @@ export class StructureRenderer {
       const geometry = new THREE.BufferGeometry().setFromPoints(edges.flatMap(([i, j]) => [pts[i], pts[j]]));
       return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: foreground, transparent: opacity < 1, opacity }));
     };
+    this.cellLine = undefined;
     if (options.cell) {
-      this.content.add(outline(sa, sb, sc, 0.9)); // the (super)cell: one box, not one per unit cell
+      const line = outline(sa, sb, sc, 0.9); // the (super)cell: one box, not one per unit cell
+      this.content.add(line);
+      this.cellLine = { line, repeat: R };
     }
     for (const p of corners(sa, sb, sc).pts) extent = Math.max(extent, p.distanceTo(this.center));
     this.radius = Math.max(extent, 1);
@@ -241,7 +243,93 @@ export class StructureRenderer {
       const outline = new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: color.clone().multiplyScalar(0.55) }));
       outline.renderOrder = 2;
       this.content.add(outline);
+      this.polyGroups.push({ faces, lines, list });
     }
+  }
+
+  /**
+   * Draws a trajectory frame for playing: the atoms, bonds and polyhedra of a `LiveTopology` at `positions` (Å, three
+   * per slot). `updateLive` then moves them to other frames without building anything again.
+   */
+  setLive(structure: ViewStructure, topology: LiveTopology, positions: Float32Array, options: DrawOptions, refit = false) {
+    const at = (i: number): Vec3 => [positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]];
+    const mid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+    const atoms = topology.slots.map((slot, i) => ({ atom: slot.atom, element: slot.element, frac: [0, 0, 0] as Vec3, cart: at(i), image: false, depth: 0, outside: false, shift: slot.shift }));
+    const bonds: Scene['bonds'] = [];
+    for (const [a, b] of topology.bonds) {
+      const m = mid(at(a), at(b));
+      bonds.push({ from: at(a), to: m, element: topology.slots[a].element }, { from: at(b), to: m, element: topology.slots[b].element });
+    }
+    const polys: Polyhedron[] = topology.polyhedra.map((p) => ({
+      centre: p.centre,
+      element: p.element,
+      vertices: p.corners.map(at),
+      cornerIds: [],
+      faces: [],
+      triangles: p.triangles,
+      edges: p.edges,
+    }));
+    const scene: Scene = { atoms, bonds, pairs: topology.bonds, neighbours: [], complete: [], bondsSkipped: false, searchLimited: false };
+    this.set(structure, scene, { ...options, polyhedra: polys }, refit);
+    this.selection.visible = false;
+    this.live = { topology, polys, atomScale: options.atomScale };
+  }
+
+  /** Moves a live scene to the next frame: positions of the slots (Å) and the lattice of the frame (the cell outline follows it). */
+  updateLive(positions: Float32Array, lattice: ViewStructure['lattice']) {
+    const live = this.live;
+    if (!live) return;
+    const p = new THREE.Vector3();
+    const m = new THREE.Matrix4();
+    for (const { mesh, atoms } of this.atomMeshes) {
+      const r = atomRadius(this.sceneAtoms[atoms[0]].element, live.atomScale);
+      atoms.forEach((slot, k) => {
+        p.set(positions[3 * slot], positions[3 * slot + 1], positions[3 * slot + 2]);
+        m.makeScale(r, r, r).setPosition(p);
+        mesh.setMatrixAt(k, m);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    const pairs = live.topology.bonds;
+    const point = (i: number): Vec3 => [positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]];
+    for (const { mesh, items } of this.bondBuckets) {
+      items.forEach((half, k) => {
+        const [a, b] = pairs[half >> 1];
+        const from = point(half & 1 ? b : a);
+        const pa = point(a);
+        const pb = point(b);
+        const mid: Vec3 = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2];
+        mesh.setMatrixAt(k, bondMatrix(from, mid, m));
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    live.polys.forEach((poly, i) => {
+      poly.vertices = live.topology.polyhedra[i].corners.map(point);
+    });
+    for (const g of this.polyGroups) {
+      const faces: number[] = [];
+      const edges: number[] = [];
+      for (const poly of g.list) {
+        for (const [i, j, k] of poly.triangles) for (const v of [i, j, k]) faces.push(...poly.vertices[v]);
+        for (const [i, j] of poly.edges) edges.push(...poly.vertices[i], ...poly.vertices[j]);
+      }
+      g.faces.setAttribute('position', new THREE.Float32BufferAttribute(faces, 3));
+      g.faces.computeVertexNormals();
+      g.lines.setAttribute('position', new THREE.Float32BufferAttribute(edges, 3));
+    }
+    if (this.cellLine) {
+      const R = this.cellLine.repeat;
+      const corner = (x: number, y: number, z: number) => v3(toCart([x * R[0], y * R[1], z * R[2]], lattice));
+      const pts = [corner(0, 0, 0), corner(1, 0, 0), corner(0, 1, 0), corner(0, 0, 1), corner(1, 1, 0), corner(1, 0, 1), corner(0, 1, 1), corner(1, 1, 1)];
+      const edges = [[0, 1], [0, 2], [0, 3], [1, 4], [1, 5], [2, 4], [2, 6], [3, 5], [3, 6], [4, 7], [5, 7], [6, 7]];
+      this.cellLine.line.geometry.setFromPoints(edges.flatMap(([i, j]) => [pts[i], pts[j]]));
+    }
+    this.render();
+  }
+
+  /** Ends live drawing (the next `set` draws a frame in full). */
+  endLive() {
+    this.live = undefined;
   }
 
   /** The default oblique view: c up, looking mostly along a. */
@@ -405,7 +493,30 @@ export class StructureRenderer {
     for (const child of [...this.content.children]) disposeObject(child);
     this.content.clear();
     this.atomMeshes = [];
+    this.bondBuckets = [];
+    this.polyGroups = [];
+    this.cellLine = undefined;
+    this.live = undefined;
   }
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const bondQuat = new THREE.Quaternion();
+const bondDir = new THREE.Vector3();
+const bondFrom = new THREE.Vector3();
+const bondPos = new THREE.Vector3();
+const bondScale = new THREE.Vector3();
+
+/** The matrix of a unit cylinder drawn from `from` to `to`. */
+function bondMatrix(from: Vec3, to: Vec3, out: THREE.Matrix4): THREE.Matrix4 {
+  bondFrom.set(from[0], from[1], from[2]);
+  bondDir.set(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+  const len = bondDir.length();
+  if (len > 0) bondDir.multiplyScalar(1 / len);
+  bondQuat.setFromUnitVectors(UP, len > 0 ? bondDir : UP);
+  bondPos.copy(bondFrom).addScaledVector(bondDir, len * 0.5);
+  bondScale.set(BOND_RADIUS, len, BOND_RADIUS);
+  return out.compose(bondPos, bondQuat, bondScale);
 }
 
 function disposeObject(o: THREE.Object3D) {

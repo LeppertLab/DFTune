@@ -32,6 +32,8 @@ export interface ViewStructure {
   lattice: Cell3;
   volume: number;
   atoms: ViewAtom[];
+  /** Frames of one trajectory share this object: the bond model (cut-offs) is made once from the first of them. */
+  shared?: object;
 }
 
 /**
@@ -103,6 +105,9 @@ export interface ViewerSettings extends BondSettings {
   searchMargin: number;
   /** Shells of bonded atoms added beyond those: each shell is the atoms bonded to the one before. */
   searchDepth: number;
+  /** Trajectories: frames shown per second while playing, and how many frames each step skips. */
+  playbackFps: number;
+  playbackStride: number;
 }
 
 export const DEFAULT_VIEWER_SETTINGS: ViewerSettings = {
@@ -115,6 +120,8 @@ export const DEFAULT_VIEWER_SETTINGS: ViewerSettings = {
   polyhedraOpacity: 0.45,
   searchMargin: 0,
   searchDepth: 4,
+  playbackFps: 15,
+  playbackStride: 1,
 };
 
 export interface SceneOptions extends BondSettings {
@@ -146,12 +153,17 @@ export interface SceneAtom {
   depth: number;
   /** Added by the search for bonded atoms: it lies outside the cell and its margin. */
   outside: boolean;
+  /** Whole cells from the atom's own position (wrapped into the cell) to this copy; `frac` = wrapped fractional + `shift`. */
+  shift: Vec3;
 }
 
 /** A bonded neighbour of a drawn atom (Å). */
 export interface Neighbour {
   element: string;
   cart: Vec3;
+  /** Index into ViewStructure.atoms and the image shift (as in SceneAtom), which name the neighbour across frames. */
+  atom: number;
+  shift: Vec3;
 }
 
 /** Half a bond, drawn in the colour of the atom it starts at. */
@@ -168,6 +180,8 @@ export interface Scene {
   neighbours: Neighbour[][];
   /** For each drawn atom: whether all its bonded neighbours are drawn too (an atom of the cell and margin always counts as whole for a polyhedron). */
   complete: boolean[];
+  /** The two drawn atoms (indices into `atoms`) of each bond, in the order of the half-bond pairs of `bonds`. */
+  pairs: [number, number][];
   /** Bonds are left out above this many atoms. */
   bondsSkipped: boolean;
   /** The search for bonded atoms stopped early (too many atoms or candidates). */
@@ -182,10 +196,10 @@ const MAX_CANDIDATES = 600000;
 /** Atoms within this fraction of a cell face count as on it. */
 const FACE_EPS = 1e-4;
 
-const toCart = (f: Vec3, L: Cell3): Vec3 => [0, 1, 2].map((j) => f[0] * L[0][j] + f[1] * L[1][j] + f[2] * L[2][j]) as Vec3;
+export const toCart = (f: Vec3, L: Cell3): Vec3 => [0, 1, 2].map((j) => f[0] * L[0][j] + f[1] * L[1][j] + f[2] * L[2][j]) as Vec3;
 
 /** Into [0, 1), with values just below 1 taken as 0. */
-function wrap(x: number): number {
+export function wrap(x: number): number {
   const w = x - Math.floor(x);
   return w > 1 - FACE_EPS ? 0 : w;
 }
@@ -197,10 +211,11 @@ const models = new WeakMap<ViewStructure, { key: string; model: ReturnType<typeo
 /** The bond model of a structure under the settings, kept while neither changes (it is the costly part of a rebuild). */
 function bondModelOf(s: ViewStructure, o: BondSettings) {
   const key = JSON.stringify([o.bondTolerance, o.bondLengths, o.adaptiveBonds]);
-  const hit = models.get(s);
+  const owner = (s.shared ?? s) as ViewStructure;
+  const hit = models.get(owner);
   if (hit?.key === key) return hit.model;
   const model = makeBondModel(s, o);
-  models.set(s, { key, model });
+  models.set(owner, { key, model });
   return model;
 }
 
@@ -216,20 +231,20 @@ export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCE
 
   const atoms: SceneAtom[] = [];
   const byKey = new Map<string, number>();
-  const add = (atom: number, frac: Vec3, image: boolean, depth: number) => {
+  const add = (atom: number, frac: Vec3, image: boolean, depth: number, shift: Vec3) => {
     const key = keyOf(frac);
     if (byKey.has(key)) return;
     byKey.set(key, atoms.length);
-    atoms.push({ atom, element: s.atoms[atom].element, frac, cart: toCart(frac, L), image, depth, outside: depth > 0 });
+    atoms.push({ atom, element: s.atoms[atom].element, frac, cart: toCart(frac, L), image, depth, outside: depth > 0, shift });
   };
   const base = s.atoms.map((a) => a.frac.map(wrap) as Vec3);
   base.forEach((f, atom) => {
     const range = [0, 1, 2].map((d) => [Math.ceil(lo[d] - f[d]), Math.floor(hi[d] - f[d])]);
     for (let i = range[0][0]; i <= range[0][1]; i++)
       for (let j = range[1][0]; j <= range[1][1]; j++)
-        for (let k = range[2][0]; k <= range[2][1]; k++) add(atom, [f[0] + i, f[1] + j, f[2] + k], i !== 0 || j !== 0 || k !== 0, 0);
+        for (let k = range[2][0]; k <= range[2][1]; k++) add(atom, [f[0] + i, f[1] + j, f[2] + k], i !== 0 || j !== 0 || k !== 0, 0, [i, j, k]);
   });
-  const scene: Scene = { atoms, bonds: [], neighbours: [], complete: [], bondsSkipped: false, searchLimited: false };
+  const scene: Scene = { atoms, bonds: [], pairs: [], neighbours: [], complete: [], bondsSkipped: false, searchLimited: false };
   if (atoms.length === 0) return scene;
   if (atoms.length > MAX_BOND_ATOMS) return { ...scene, bondsSkipped: true };
 
@@ -262,7 +277,7 @@ export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCE
             const key = gkey(cart);
             let bucket = grid.get(key);
             if (!bucket) grid.set(key, (bucket = []));
-            bucket.push({ atom, frac, cart });
+            bucket.push({ atom, frac, cart, shift: [i, j, k] });
           }
     });
     return (p: SceneAtom): Found[] => {
@@ -276,7 +291,7 @@ export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCE
               const limit = model.max(p.element, element);
               if (limit === undefined) continue;
               const d = norm([q.cart[0] - p.cart[0], q.cart[1] - p.cart[1], q.cart[2] - p.cart[2]]);
-              if (d >= 0.1 && d < limit) out.push({ atom: q.atom, frac: q.frac, cart: q.cart, element });
+              if (d >= 0.1 && d < limit) out.push({ atom: q.atom, frac: q.frac, cart: q.cart, element, shift: q.shift });
             }
       return out;
     };
@@ -298,12 +313,12 @@ export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCE
         scene.searchLimited = true;
         break;
       }
-      add(n.atom, n.frac, true, atoms[i].depth + 1);
+      add(n.atom, n.frac, true, atoms[i].depth + 1, n.shift);
     }
   }
   // The atoms added last were found without a neighbour search of their own; they have a list too (the loop reached them).
   scene.complete = lists.map((list) => list.every((n) => byKey.has(keyOf(n.frac))));
-  scene.neighbours = lists.map((list) => list.map((n) => ({ element: n.element, cart: n.cart })));
+  scene.neighbours = lists.map((list) => list.map((n) => ({ element: n.element, cart: n.cart, atom: n.atom, shift: n.shift })));
   if (options.bonds) {
     const seen = new Set<string>();
     lists.forEach((list, pi) => {
@@ -317,6 +332,7 @@ export function buildScene(s: ViewStructure, options: SceneOptions = DEFAULT_SCE
         if (seen.has(pair)) continue;
         seen.add(pair);
         scene.bonds.push({ from: p.cart, to: mid, element: p.element }, { from: atoms[qi].cart, to: mid, element: n.element });
+        scene.pairs.push([pi, qi]);
       }
     });
   }
@@ -327,6 +343,7 @@ interface Candidate {
   atom: number;
   frac: Vec3;
   cart: Vec3;
+  shift: Vec3;
 }
 
 interface Found extends Neighbour {

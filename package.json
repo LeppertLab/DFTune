@@ -2,7 +2,7 @@
   "name": "dftune",
   "displayName": "DFTune",
   "description": "DFTune is a helper tool that helps with formatting, error checking, and adjusting of files related to first-principles codes, as well as a 3D structure viewer for coordinate files. The codes that are currently supported are VASP, Quantum ESPRESSO, BerkeleyGW, EPW, CASTEP, ABINIT, and MolGW. Works on remote hosts over SSH.",
-  "version": "5.0.3",
+  "version": "5.1.0",
   "publisher": "DaanHolleman",
   "icon": "images/icon.png",
   "license": "MIT",
@@ -392,6 +392,18 @@
           }
         ],
         "priority": "option"
+      },
+      {
+        "viewType": "dftune.trajectoryViewer",
+        "displayName": "Trajectory Viewer",
+        "selector": [
+          { "filenamePattern": "XDATCAR" },
+          { "filenamePattern": "XDATCAR.*" },
+          { "filenamePattern": "XDATCAR_*" },
+          { "filenamePattern": "*.xyz" },
+          { "filenamePattern": "*.extxyz" }
+        ],
+        "priority": "option"
       }
     ],
     "commands": [
@@ -517,6 +529,20 @@
           "maximum": 6,
           "markdownDescription": "Structure viewer: how many bonds beyond the cell and its margin a search for the bonded atoms of carbon (molecules) goes. Every other atom of the cell pulls in its bonded atoms one shell only, and those search no further, as in VESTA's default. 0 adds no atoms outside the margin."
         },
+        "dftune.viewer.playbackFps": {
+          "type": "integer",
+          "default": 15,
+          "minimum": 1,
+          "maximum": 60,
+          "markdownDescription": "Structure viewer: trajectory playback speed in frames per second (the speed slider of the playback bar changes it)."
+        },
+        "dftune.viewer.playbackStride": {
+          "type": "integer",
+          "default": 1,
+          "minimum": 1,
+          "maximum": 10000,
+          "markdownDescription": "Structure viewer: trajectory playback shows every n-th frame (the stride slider of the playback bar changes it)."
+        },
         "dftune.format.groupByCategory": {
           "type": "boolean",
           "default": true,
@@ -573,7 +599,7 @@
         },
         {
           "command": "dftune.openStructureViewer",
-          "when": "editorLangId == poscar || editorLangId == qe",
+          "when": "editorLangId == poscar || editorLangId == qe || resourceFilename =~ /^XDATCAR|\\.(ext)?xyz$/i",
           "group": "navigation"
         }
       ],
@@ -595,7 +621,7 @@
         },
         {
           "command": "dftune.openStructureViewer",
-          "when": "resourceLangId == poscar || resourceLangId == qe",
+          "when": "resourceLangId == poscar || resourceLangId == qe || resourceFilename =~ /^XDATCAR|\\.(ext)?xyz$/i",
           "group": "navigation@93"
         }
       ],
@@ -631,7 +657,7 @@
         },
         {
           "command": "dftune.openStructureViewer",
-          "when": "editorLangId == poscar || editorLangId == qe"
+          "when": "editorLangId == poscar || editorLangId == qe || resourceFilename =~ /^XDATCAR|\\.(ext)?xyz$/i"
         },
         {
           "command": "dftune.generateKpoints",

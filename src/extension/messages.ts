@@ -2,7 +2,7 @@
 // The INCAR text is the single source of truth: the webview never edits it directly,
 // it asks the extension to apply tag changes, and then receives the new text.
 
-import type { BgwChange, KpointsInfo, PoscarInfo, PotcarEntry, PseudoFile, QeChange, StructureFormat, TagChanges, TextEdit, ViewerSettings } from '../core';
+import type { BgwChange, KpointsInfo, PoscarInfo, PotcarEntry, PseudoFile, QeChange, StructureFormat, TagChanges, TextEdit, TrajectoryHeader, ViewerSettings } from '../core';
 
 export type ToWebview = {
   type: 'update';
@@ -37,7 +37,25 @@ export type ToWebviewStructure =
       settings?: ViewerSettings;
     }
   /** The cursor moved in the text editor: the viewer centres rotation on the atom of that line. */
-  | { type: 'select-structure'; offset: number };
+  | { type: 'select-structure'; offset: number }
+  /** A trajectory (XDATCAR, multi-frame XYZ): what the webview needs before it asks for frames. */
+  | { type: 'update-trajectory'; fileName: string; header: TrajectoryHeader; settings?: ViewerSettings }
+  /** Frames the webview asked for with `get-frames` (or all that changed): positions are fractional, atom by atom. */
+  | { type: 'frames'; frames: TrajectoryFrame[] }
+  /** The cursor moved in the text of a trajectory: show that frame and centre on that atom (-1: none). */
+  | { type: 'select-trajectory'; frame: number; atom: number };
+
+/** One frame of a trajectory as it goes to the webview. */
+export interface TrajectoryFrame {
+  index: number;
+  /** Fractional coordinates, three per atom. */
+  positions: number[];
+  /** Lattice, nine numbers (rows). */
+  lattice: number[];
+  label: string;
+  /** Only when the atoms differ from the header's (XYZ with changing atoms). */
+  atoms?: { element: string; label: string }[];
+}
 
 /** The BerkeleyGW builder: the input text (the program is found from the file name and keywords). */
 export type ToWebviewBgw = {
@@ -57,6 +75,10 @@ export type FromWebview =
   /** The viewer's checkboxes are settings: a change is kept in `dftune.viewer.<key>`, so every viewer follows it. */
   | { type: 'set-viewer-setting'; key: 'bonds' | 'polyhedra' | 'unitCell'; value: boolean }
   /** The sliders: sent when a slider is released, not while it moves. */
-  | { type: 'set-viewer-setting'; key: 'polyhedraOpacity' | 'bondTolerance' | 'searchMargin'; value: number }
+  | { type: 'set-viewer-setting'; key: 'polyhedraOpacity' | 'bondTolerance' | 'searchMargin' | 'playbackFps' | 'playbackStride'; value: number }
+  /** A trajectory: the frames the webview wants (it keeps the nearby ones), by 0-based index. */
+  | { type: 'get-frames'; indices: number[] }
+  /** Click on an atom of a trajectory frame: select its line in the text. */
+  | { type: 'reveal-atom'; frame: number; atom: number }
   /** A quick fix, computed by the webview on the text it last received. */
   | { type: 'applyEdit'; edit: TextEdit; text: string };

@@ -24,7 +24,7 @@ Errors are kept for what makes the code stop; anything softer is a warning. On t
 
 **It compares files that belong together.** In one folder, an INCAR is checked against its POSCAR, KPOINTS and POTCAR; ph.x, dos.x and projwfc.x against their pw.x input; sigma against epsilon (cutoffs, frequency dependence), absorption against kernel (bands, symmetry flags).
 
-**It shows the structure.** The structure viewer draws a POSCAR, CONTCAR or pw.x input in 3D with bonds, coordination polyhedra, the unit cell and supercells; atoms bonded across the cell boundary are drawn too (a margin and search depth in the settings), so polyhedra at the edge are whole. Click an atom to jump to its line; edit the line and the view follows.
+**It shows the structure.** The structure viewer draws a POSCAR, CONTCAR or pw.x input in 3D with bonds, coordination polyhedra, the unit cell and supercells; atoms bonded across the cell boundary are drawn too (a margin and search depth in the settings), so polyhedra at the edge are whole. Click an atom to jump to its line; edit the line and the view follows. XDATCAR and XYZ trajectories play with a frame slider, speed and stride.
 
 **It writes the boring parts.** *New VASP Calculation…* asks a few questions and writes the INCAR (and KPOINTS); *Generate k-point Mesh…* picks a mesh for a k-point spacing; POSCAR and pw.x inputs convert into each other.
 

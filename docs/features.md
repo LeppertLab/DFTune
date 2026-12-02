@@ -173,6 +173,13 @@ The table is generated with `node scripts/fetch-abinit-variables.mjs`, which rea
 
 The toolbar has *Bonds*, *Polyhedra*, *Unit cell*, the supercell repetitions, the a/b/c views and *Reset view*, and a second row with the *Polyhedra opacity*, *Bond tolerance* and *Search margin* sliders. The checkboxes and the three sliders are settings (`dftune.viewer.bonds`, `polyhedra`, `unitCell`, `polyhedraOpacity`, `bondTolerance`, `searchMargin`): a click, or releasing a slider, writes the setting (to the folder or workspace settings if it is set there, else your user settings), so every viewer, open or opened later, follows it. The other settings are `atomSize`, `polyhedraCentres`, `bondLengths`, `adaptiveBonds` and `searchDepth`. Only the supercell repetitions are per viewer.
 
+### Trajectories
+An XDATCAR (fixed or variable cell) or a multi-frame XYZ / extended XYZ file opens as text; *Open With… → Trajectory Viewer* (or the viewer button) shows it with a playback bar along the bottom: play/pause, a frame slider with the frame number (and the step or time when the file has one), a speed slider (`dftune.viewer.playbackFps`, 1–60) and a stride slider (`dftune.viewer.playbackStride`, show every n-th frame). Playback stops at the last frame; play again starts over.
+- **Large files.** The file is indexed once and frames are read on demand, so a 100 MB XDATCAR with 15,000 frames is fine once VS Code's large-file limits allow opening it.
+- **Live and exact.** While playing or dragging the slider the bonds, polyhedra and boundary atoms are fixed from a few sampled frames (those present in most of them) and each frame only moves the atoms. When you pause or release the slider the frame is drawn in full, with its own bonds.
+- **Text link.** Clicking an atom selects its line in the current frame; moving the cursor in the text moves the viewer to that frame and atom. The viewer re-reads the file when it is saved or changes on disk, not on every keystroke.
+- The camera stays where it is during playback; *Reset view* fits again. Atoms are wrapped into the cell in every frame.
+
 Everything is bundled (three.js), so it works offline over Remote-SSH like the builders.
 
 ## Extending DFTune

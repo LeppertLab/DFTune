@@ -7,16 +7,20 @@ import type { Vec3 } from '../core/poscar/parse';
 import { describeCell } from '../core/qe/structure';
 import { elementColor } from '../core/structure/elementData';
 import { buildPolyhedra } from '../core/structure/polyhedra';
-import { buildScene, composition, DEFAULT_VIEWER_SETTINGS, readStructure, type ViewerSettings, type ViewStructure } from '../core/structure/view';
+import { buildScene, composition, DEFAULT_VIEWER_SETTINGS, readStructure, type SceneOptions, type ViewerSettings, type ViewStructure } from '../core/structure/view';
 import { loadUiState, vscode } from '../webview/vscode';
+import { PlaybackBar } from './PlaybackBar';
 import { StructureRenderer } from './renderer';
+import { useTrajectory } from './useTrajectory';
 
 /** Per viewer; the checkboxes are `dftune.viewer.*` settings and shared by all viewers. */
 interface UiState {
   repeat: Vec3;
+  /** The frame of a trajectory (0-based). */
+  frame: number;
 }
 
-const DEFAULT_UI: UiState = { repeat: [1, 1, 1] };
+const DEFAULT_UI: UiState = { repeat: [1, 1, 1], frame: 0 };
 
 type Update = Extract<ToWebviewStructure, { type: 'update-structure' }>;
 
@@ -24,25 +28,37 @@ const fmt = (x: number, d = 4) => Number(x.toFixed(d)).toString();
 
 export function ViewerApp() {
   const [message, setMessage] = useState<Update>();
+  /** The `dftune.viewer` settings that came with the trajectory (the structure message carries its own). */
+  const [trajSettings, setTrajSettings] = useState<ViewerSettings>();
   /** Offset of the cursor in the text editor. */
   const [cursor, setCursor] = useState<number>();
   const [ui, setUi] = useState<UiState>(() => loadUiState(DEFAULT_UI));
   const [hover, setHover] = useState<{ index: number; x: number; y: number }>();
+  // A click shows at once; the setting it writes comes back with the next message and replaces it.
+  const [local, setLocal] = useState<Partial<ViewerSettings>>({});
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<StructureRenderer>();
   const fitted = useRef<string>();
   const down = useRef<{ x: number; y: number }>();
   /** The atom rotation was last centred on, and where it was. */
   const focused = useRef<{ atom: number; at: string }>();
+  /** Takes the trajectory messages (set below, once the playback state exists). */
+  const trajectoryHandle = useRef<(m: ToWebviewStructure) => boolean>(() => false);
 
   useEffect(() => {
+    // Keep an override the incoming settings do not show yet (a stale message must not undo a click).
+    const prune = (incoming?: ViewerSettings) => setLocal((l) => Object.fromEntries(Object.entries(l).filter(([k, v]) => incoming?.[k as keyof ViewerSettings] !== v)) as Partial<ViewerSettings>);
     const onMessage = (e: MessageEvent<ToWebviewStructure>) => {
-      if (e.data?.type === 'update-structure') {
-        setMessage(e.data);
-        // Keep an override the incoming settings do not show yet (a stale message must not undo a click).
-        setLocal((l) => Object.fromEntries(Object.entries(l).filter(([k, v]) => (e.data as Update).settings?.[k as keyof ViewerSettings] !== v)) as Partial<ViewerSettings>);
+      const msg = e.data;
+      if (msg?.type === 'update-trajectory') {
+        setTrajSettings(msg.settings);
+        prune(msg.settings);
       }
-      else if (e.data?.type === 'select-structure') setCursor(e.data.offset);
+      if (trajectoryHandle.current(msg)) return;
+      if (msg?.type === 'update-structure') {
+        setMessage(msg);
+        prune(msg.settings);
+      } else if (msg?.type === 'select-structure') setCursor(msg.offset);
     };
     window.addEventListener('message', onMessage);
     vscode.postMessage({ type: 'ready' });
@@ -53,30 +69,44 @@ export function ViewerApp() {
     vscode.setState(ui);
   }, [ui]);
 
-  const structure = useMemo(() => (message ? readStructure(message.text, message.format, message.speciesHint) : undefined), [message]);
-  const ok = structure && !('error' in structure) ? structure : undefined;
-  // A click shows at once; the setting it writes comes back with the next message and replaces it.
-  const [local, setLocal] = useState<Partial<ViewerSettings>>({});
-  const settings = { ...(message?.settings ?? DEFAULT_VIEWER_SETTINGS), ...local };
+  const settings = { ...(message?.settings ?? trajSettings ?? DEFAULT_VIEWER_SETTINGS), ...local };
   const showPolyhedra = settings.polyhedra;
   const opacity = settings.polyhedraOpacity;
   const tolerance = settings.bondTolerance;
-  const scene = useMemo(
-    () =>
-      ok &&
-      buildScene(ok, {
-        repeat: ui.repeat,
-        bonds: settings.bonds,
-        bondTolerance: tolerance,
-        bondLengths: settings.bondLengths,
-        adaptiveBonds: settings.adaptiveBonds,
-        searchMargin: settings.searchMargin,
-        searchDepth: settings.searchDepth,
-        polyhedraCentres: settings.polyhedraCentres,
-        polyhedra: showPolyhedra,
-      }),
-    [ok, settings.bonds, ui.repeat, tolerance, settings.bondLengths, settings.adaptiveBonds, settings.searchMargin, settings.searchDepth, settings.polyhedraCentres, showPolyhedra],
+  const sceneOptions = useMemo<SceneOptions>(
+    () => ({
+      repeat: ui.repeat,
+      bonds: settings.bonds,
+      bondTolerance: tolerance,
+      bondLengths: settings.bondLengths,
+      adaptiveBonds: settings.adaptiveBonds,
+      searchMargin: settings.searchMargin,
+      searchDepth: settings.searchDepth,
+      polyhedraCentres: settings.polyhedraCentres,
+      polyhedra: showPolyhedra,
+    }),
+    [settings.bonds, ui.repeat, tolerance, settings.bondLengths, settings.adaptiveBonds, settings.searchMargin, settings.searchDepth, settings.polyhedraCentres, showPolyhedra],
   );
+  const trajectory = useTrajectory({
+    renderer,
+    sceneOptions,
+    polyhedraCentres: settings.polyhedraCentres,
+    drawOptions: { repeat: ui.repeat, cell: settings.unitCell, atomScale: settings.atomSize, polyOpacity: opacity },
+    fps: settings.playbackFps,
+    stride: settings.playbackStride,
+    initialFrame: ui.frame,
+    onFrame: (frame) => setUi((u) => ({ ...u, frame })),
+  });
+  trajectoryHandle.current = trajectory.handle;
+  const isTrajectory = !!trajectory.traj;
+  const live = trajectory.live;
+
+  const structure = useMemo(
+    () => (isTrajectory ? trajectory.structure : message ? readStructure(message.text, message.format, message.speciesHint) : undefined),
+    [message, isTrajectory, trajectory.structure],
+  );
+  const ok = structure && !('error' in structure) ? structure : undefined;
+  const scene = useMemo(() => ok && buildScene(ok, sceneOptions), [ok, sceneOptions]);
   const polyhedra = useMemo(() => (scene && showPolyhedra ? buildPolyhedra(scene, settings.polyhedraCentres) : []), [scene, showPolyhedra, settings.polyhedraCentres]);
 
   useEffect(() => {
@@ -86,31 +116,35 @@ export function ViewerApp() {
   useEffect(() => () => renderer.current?.dispose(), []);
 
   useEffect(() => {
-    if (!ok || !scene || !renderer.current) return;
-    // Refit when the supercell changes; keep the view while the file is edited.
+    // While a trajectory plays the live scene is on the screen; the full frame is drawn again when it stops.
+    if (!ok || !scene || !renderer.current || live) return;
+    // Refit when the supercell changes; keep the view while the file is edited (or the frame changes).
     const fitKey = ui.repeat.join('x');
     const refit = fitted.current !== fitKey;
     renderer.current.set(ok, scene, { repeat: ui.repeat, cell: settings.unitCell, atomScale: settings.atomSize, polyhedra, polyOpacity: opacity }, refit);
     if (refit) focused.current = undefined; // centre on the selected atom again below
     fitted.current = fitKey;
     setHover(undefined);
-  }, [ok, scene, polyhedra, opacity, settings.unitCell, settings.atomSize, ui.repeat]);
+  }, [ok, scene, polyhedra, opacity, settings.unitCell, settings.atomSize, ui.repeat, live, trajectory.epoch]);
 
   // The atom on the cursor's line, and its copy in the first cell of the scene.
   const selected = useMemo(() => {
+    if (isTrajectory) return trajectory.atom !== undefined && ok && trajectory.atom < ok.atoms.length ? trajectory.atom : undefined;
     const i = cursor === undefined || !ok ? -1 : ok.atoms.findIndex((a) => cursor >= a.start && cursor <= a.end);
     return i < 0 ? undefined : i;
-  }, [ok, cursor]);
+  }, [ok, cursor, isTrajectory, trajectory.atom]);
   const selectedIndex = scene && selected !== undefined ? scene.atoms.findIndex((a) => a.atom === selected && !a.image) : -1;
 
   useEffect(() => {
+    if (live) return;
     renderer.current?.setSelected(selectedIndex < 0 ? undefined : selectedIndex, settings.atomSize);
-  }, [scene, selectedIndex, settings.atomSize]);
+  }, [scene, selectedIndex, settings.atomSize, live, trajectory.epoch]);
 
   // Moving the cursor to another atom centres rotation on it, and editing that atom's coordinates
   // (or the cell) moves the centre along with it; the angle and zoom stay as they are. Other edits
   // keep the centre where it is.
   useEffect(() => {
+    if (live) return;
     const cart = selectedIndex >= 0 && scene ? scene.atoms[selectedIndex].cart : undefined;
     if (selected === undefined || !cart) {
       focused.current = undefined;
@@ -120,21 +154,23 @@ export function ViewerApp() {
     if (focused.current?.atom === selected && focused.current.at === at) return;
     focused.current = { atom: selected, at };
     renderer.current?.focusOn(cart);
-  }, [selected, selectedIndex, scene]);
+  }, [selected, selectedIndex, scene, live]);
 
-  if (!message) return <div className="loading">Loading…</div>;
+  if (!message && !trajectory.traj) return <div className="loading">Loading…</div>;
+  const fileName = message?.fileName ?? trajectory.traj?.fileName;
   const set = <K extends keyof UiState>(key: K, value: UiState[K]) => setUi((u) => ({ ...u, [key]: value }));
   const toggle = (key: 'bonds' | 'polyhedra' | 'unitCell', value: boolean) => {
     setLocal((l) => ({ ...l, [key]: value }));
     vscode.postMessage({ type: 'set-viewer-setting', key, value });
   };
   // A slider moves the picture while it is dragged and is kept as a setting when it is released.
-  const slide = (key: 'polyhedraOpacity' | 'bondTolerance' | 'searchMargin', value: number) => setLocal((l) => ({ ...l, [key]: value }));
-  const keep = (key: 'polyhedraOpacity' | 'bondTolerance' | 'searchMargin') => vscode.postMessage({ type: 'set-viewer-setting', key, value: settings[key] });
+  type SliderKey = 'polyhedraOpacity' | 'bondTolerance' | 'searchMargin' | 'playbackFps' | 'playbackStride';
+  const slide = (key: SliderKey, value: number) => setLocal((l) => ({ ...l, [key]: value }));
+  const keep = (key: SliderKey) => vscode.postMessage({ type: 'set-viewer-setting', key, value: settings[key] });
   const hovered = hover && scene?.atoms[hover.index];
 
   const onMove = (e: React.PointerEvent) => {
-    if (e.buttons) return; // rotating
+    if (e.buttons || live) return; // rotating, or a live frame whose atoms are not the scene's
     const index = renderer.current?.pick(e.clientX, e.clientY);
     renderer.current?.setHighlight(index, settings.atomSize);
     const rect = host.current!.getBoundingClientRect();
@@ -145,6 +181,10 @@ export function ViewerApp() {
     if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 4 || !ok || !scene) return;
     const index = renderer.current?.pick(e.clientX, e.clientY);
     if (index === undefined) return;
+    if (isTrajectory) {
+      vscode.postMessage({ type: 'reveal-atom', frame: trajectory.frame, atom: scene.atoms[index].atom });
+      return;
+    }
     const atom = ok.atoms[scene.atoms[index].atom];
     vscode.postMessage({ type: 'reveal', offset: atom.start, end: atom.end });
   };
@@ -152,11 +192,11 @@ export function ViewerApp() {
   return (
     <div className="viewer">
       <div className="viewer-head">
-        <h1>{message.fileName}</h1>
+        <h1>{fileName}</h1>
         {ok && <Summary structure={ok} />}
       </div>
       {!ok ? (
-        <p className="viewer-error">{structure && 'error' in structure ? structure.error : ''}</p>
+        <p className="viewer-error">{structure && 'error' in structure ? structure.error : isTrajectory ? 'Loading frames…' : ''}</p>
       ) : (
         <>
           <div className="viewer-toolbar">
@@ -266,6 +306,23 @@ export function ViewerApp() {
           </div>
         )}
       </div>
+      {trajectory.traj && trajectory.frames > 1 && (
+        <PlaybackBar
+          frames={trajectory.frames}
+          frame={trajectory.live ? trajectory.shown : trajectory.frame}
+          label={trajectory.label}
+          playing={trajectory.playing}
+          fps={settings.playbackFps}
+          stride={settings.playbackStride}
+          onPlay={trajectory.play}
+          onPause={trajectory.pause}
+          onScrub={trajectory.scrub}
+          onRelease={trajectory.release}
+          onFps={(v) => slide('playbackFps', v)}
+          onStride={(v) => slide('playbackStride', v)}
+          onKeep={keep}
+        />
+      )}
       {ok && (
         <div className="legend">
           {composition(ok).map(({ element }) => (

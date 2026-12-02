@@ -103,3 +103,5 @@ export * from './molgw/format';
 export * from './structure/view';
 export * from './structure/polyhedra';
 export * from './structure/elementData';
+export * from './structure/trajectory';
+export * from './structure/liveScene';

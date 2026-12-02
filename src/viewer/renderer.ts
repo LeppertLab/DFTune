@@ -220,10 +220,11 @@ export class StructureRenderer {
       faces.computeVertexNormals();
       const mesh = new THREE.Mesh(faces, new THREE.MeshPhysicalMaterial({
         color,
-        transparent: true,
+        // Fully opaque at 1: then the faces hide what is behind them and write depth.
+        transparent: opacity < 1,
         opacity,
         side: THREE.DoubleSide,
-        depthWrite: false,
+        depthWrite: opacity >= 1,
         // A glassy sheen: a sharp highlight from the clear coat and a soft glow at grazing angles.
         roughness: 0.3,
         metalness: 0,

@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.0.2 (2026-12-02)
+
+### Changed
+- **Structure viewer: polyhedra opacity goes from 0.0 to 1.0** (slider and `dftune.viewer.polyhedraOpacity`, which was limited to 0.1 to 0.9). At 1 the faces are fully opaque; at 0 only the edges remain.
+
 ## 5.0.1 (2026-12-02)
 
 ### Changed

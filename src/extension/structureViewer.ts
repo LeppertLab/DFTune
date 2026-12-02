@@ -36,7 +36,7 @@ export function viewerSettings(uri?: vscode.Uri): ViewerSettings {
     atomSize: number('atomSize', d.atomSize, 0.4, 2),
     polyhedra: flag('polyhedra', d.polyhedra),
     polyhedraCentres: Array.isArray(centres) ? centres.filter((x): x is string => typeof x === 'string').map((x) => x.trim()).filter(Boolean) : d.polyhedraCentres,
-    polyhedraOpacity: number('polyhedraOpacity', d.polyhedraOpacity, 0.1, 0.9),
+    polyhedraOpacity: number('polyhedraOpacity', d.polyhedraOpacity, 0, 1),
     bondTolerance: number('bondTolerance', d.bondTolerance, 0, 1.5),
     bondLengths,
     adaptiveBonds: flag('adaptiveBonds', d.adaptiveBonds),
@@ -94,7 +94,7 @@ export class StructureViewerProvider implements vscode.CustomTextEditorProvider 
           if (editor) select(document.offsetAt(editor.selection.active));
         }
         const flags = ['bonds', 'polyhedra', 'unitCell'];
-        const sliders: Record<string, [number, number]> = { polyhedraOpacity: [0.1, 0.9], bondTolerance: [0, 1.5], searchMargin: [0, 10] };
+        const sliders: Record<string, [number, number]> = { polyhedraOpacity: [0, 1], bondTolerance: [0, 1.5], searchMargin: [0, 10] };
         const valid =
           msg.type === 'set-viewer-setting' &&
           ((flags.includes(msg.key) && typeof msg.value === 'boolean') || (msg.key in sliders && typeof msg.value === 'number' && msg.value >= sliders[msg.key][0] && msg.value <= sliders[msg.key][1]));

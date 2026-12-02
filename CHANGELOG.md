@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.0.1 (2026-12-02)
+
+### Changed
+- **Structure viewer: the polyhedra have a glassy sheen** (clear-coat highlight and a soft glow at grazing angles) instead of a plain matte translucency.
+
 ## 5.0.0 (2026-12-01)
 
 ### Added

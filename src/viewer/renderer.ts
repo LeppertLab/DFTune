@@ -218,7 +218,21 @@ export class StructureRenderer {
       const faces = new THREE.BufferGeometry();
       faces.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       faces.computeVertexNormals();
-      const mesh = new THREE.Mesh(faces, new THREE.MeshPhongMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, shininess: 20 }));
+      const mesh = new THREE.Mesh(faces, new THREE.MeshPhysicalMaterial({
+        color,
+        transparent: true,
+        opacity,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        // A glassy sheen: a sharp highlight from the clear coat and a soft glow at grazing angles.
+        roughness: 0.3,
+        metalness: 0,
+        clearcoat: 1,
+        clearcoatRoughness: 0.12,
+        sheen: 1,
+        sheenRoughness: 0.4,
+        sheenColor: color.clone().lerp(new THREE.Color(0xffffff), 0.6),
+      }));
       mesh.renderOrder = 1;
       this.content.add(mesh);
       const lines = new THREE.BufferGeometry();

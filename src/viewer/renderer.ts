@@ -285,6 +285,8 @@ export class StructureRenderer {
     this.set(structure, scene, { ...options, polyhedra: polys }, refit);
     this.selection.visible = false;
     this.live = { topology, polys, atomScale: options.atomScale };
+    // Compile the shaders now, not in the first frame that is played.
+    this.renderer.compile(this.scene, this.camera);
   }
 
   /** Moves a live scene to the next frame: positions of the slots (Å) and the lattice of the frame (the cell outline follows it). */

@@ -120,28 +120,49 @@ export function useTrajectory(args: TrajectoryArgs) {
     args.renderer.current?.updateLive(livePositions(top, data.positions, data.lattice, buffer.current), data.lattice);
   };
 
+  /** The live topology made last (in the background while paused), so that play starts at once. */
+  const prepared = useRef<{ key: string; top: LiveTopology }>();
+  const spanOf = (kind: 'playing' | 'scrubbing') => (kind === 'playing' ? Math.max(50, 100 * Math.max(1, a.current.stride)) : (trajRef.current?.header.frames ?? 0));
+
+  /** The topology sampled around frame `at` over `span` frames: the one prepared, or made now (needs the frames). */
+  const topologyFor = useCallback(
+    async (at: number, span: number): Promise<LiveTopology | undefined> => {
+      const t = trajRef.current;
+      if (!t) return undefined;
+      const { sceneOptions, polyhedraCentres } = a.current;
+      const key = JSON.stringify([at, span, t.header.frames, sceneOptions, polyhedraCentres]);
+      if (prepared.current?.key === key) return prepared.current.top;
+      const indices = sampleFrames(at, t.header.frames, span, 5);
+      await ensure([at, ...indices]);
+      const samples = indices.map(structureOf).filter((s): s is ViewStructure => !!s);
+      if (!samples.length) return undefined;
+      const top = sampleTopology(samples, sceneOptions, polyhedraCentres);
+      prepared.current = { key, top };
+      return top;
+    },
+    [ensure],
+  );
+
   /** Makes the live scene around frame `at` (sampled over `span` frames) and draws it. */
   const startLive = useCallback(
     async (at: number, span: number): Promise<boolean> => {
       const mine = ++token.current;
       const t = trajRef.current;
       if (!t || !a.current.renderer.current) return false;
-      const indices = sampleFrames(at, t.header.frames, span, 5);
-      await ensure([at, ...indices]);
-      if (mine !== token.current) return false;
-      const samples = indices.map(structureOf).filter((s): s is ViewStructure => !!s);
+      await ensure([at]);
+      const top = await topologyFor(at, span);
+      if (mine !== token.current || !top) return false;
       const first = structureOf(at);
-      if (!first || !samples.length) return false;
-      const { sceneOptions, polyhedraCentres, drawOptions } = a.current;
-      topology.current = sampleTopology(samples, sceneOptions, polyhedraCentres);
-      const top = topology.current;
+      if (!first) return false;
+      const { drawOptions } = a.current;
+      topology.current = top;
       buffer.current = new Float32Array(top.slots.length * 3);
       const data = cache.current.get(at)!;
       const positions = livePositions(top, data.positions, data.lattice, buffer.current);
       a.current.renderer.current.setLive(first, top, positions, { repeat: drawOptions.repeat, cell: drawOptions.cell, atomScale: drawOptions.atomScale, polyOpacity: drawOptions.polyOpacity });
       return true;
     },
-    [ensure],
+    [ensure, topologyFor],
   );
 
   const endLive = useCallback(() => {
@@ -261,6 +282,7 @@ export function useTrajectory(args: TrajectoryArgs) {
         if (!same || (old && old.header.frames !== msg.header.frames)) {
           cache.current.clear();
           pending.current.clear();
+          prepared.current = undefined;
         }
         const t: Trajectory = { header: msg.header, fileName: msg.fileName, settings: msg.settings };
         trajRef.current = t;
@@ -317,8 +339,18 @@ export function useTrajectory(args: TrajectoryArgs) {
     lastKey.current = key;
     if (mode.current === 'idle' || !trajRef.current) return;
     const kind = mode.current;
-    void startLive(shownRef.current, kind === 'playing' ? Math.max(50, 100 * Math.max(1, a.current.stride)) : trajRef.current.header.frames);
+    void startLive(shownRef.current, spanOf(kind));
   }, [key, startLive]);
+
+  // While paused the topology for playing from this frame is made in the background, so that play starts at once.
+  useEffect(() => {
+    if (!traj || traj.header.frames < 2 || live) return;
+    const timer = setTimeout(() => {
+      if (mode.current === 'idle') void topologyFor(frame, spanOf('playing'));
+    }, 400);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [traj, frame, live, key, args.stride, topologyFor]);
 
   useEffect(() => () => {
     token.current++;

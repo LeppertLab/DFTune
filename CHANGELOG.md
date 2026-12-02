@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.2.2 (2026-12-02)
+
+### Changed
+- **Trajectory playback starts at once.** The bonds and polyhedra that playback moves are now made in the background while the trajectory is paused (about 0.4 s after a frame is shown), so pressing play no longer waits for them (it took 0.2 to 0.7 s), and the shaders are compiled when the playback scene is set up instead of in its first frame (about 55 ms).
+
 ## 5.2.1 (2026-12-02)
 
 ### Fixed

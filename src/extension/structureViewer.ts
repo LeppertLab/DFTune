@@ -51,6 +51,7 @@ export function viewerSettings(uri?: vscode.Uri): ViewerSettings {
     searchDepth: Math.round(number('searchDepth', d.searchDepth, 0, 6)),
     playbackFps: Math.round(number('playbackFps', d.playbackFps, 1, 60)),
     playbackStride: Math.round(number('playbackStride', d.playbackStride, 1, 10000)),
+    rotateSpeed: number('rotateSpeed', d.rotateSpeed, 0.5, 20),
   };
 }
 

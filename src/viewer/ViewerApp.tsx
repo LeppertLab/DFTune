@@ -117,6 +117,9 @@ export function ViewerApp() {
     renderer.current ??= new StructureRenderer(host.current);
   }, [ok]);
   useEffect(() => () => renderer.current?.dispose(), []);
+  useEffect(() => {
+    renderer.current?.setRotateSpeed(settings.rotateSpeed);
+  }, [ok, settings.rotateSpeed]);
 
   useEffect(() => {
     // While a trajectory plays the live scene is on the screen; the full frame is drawn again when it stops.

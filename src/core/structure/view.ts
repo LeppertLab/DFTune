@@ -108,6 +108,8 @@ export interface ViewerSettings extends BondSettings {
   /** Trajectories: frames shown per second while playing, and how many frames each step skips. */
   playbackFps: number;
   playbackStride: number;
+  /** How far the structure turns for a mouse movement (the speed of the trackball). */
+  rotateSpeed: number;
 }
 
 export const DEFAULT_VIEWER_SETTINGS: ViewerSettings = {
@@ -122,6 +124,7 @@ export const DEFAULT_VIEWER_SETTINGS: ViewerSettings = {
   searchDepth: 4,
   playbackFps: 15,
   playbackStride: 1,
+  rotateSpeed: 3,
 };
 
 export interface SceneOptions extends BondSettings {

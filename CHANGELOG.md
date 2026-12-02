@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.3.0 (2026-12-02)
+
+### Added
+- **Structure viewer: `dftune.viewer.rotateSpeed`** sets how far the structure turns for a mouse movement when you drag to rotate (3 by default, 0.5 to 20). Raise it if orbiting feels slow.
+
 ## 5.2.3 (2026-12-02)
 
 ### Fixed

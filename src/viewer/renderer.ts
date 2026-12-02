@@ -422,6 +422,11 @@ export class StructureRenderer {
   }
 
   /** Rings the atom (or nothing) with a translucent shell. */
+  /** How far a mouse movement turns the structure. */
+  setRotateSpeed(speed: number) {
+    this.controls.rotateSpeed = speed;
+  }
+
   setHighlight(index: number | undefined, atomScale: number) {
     const atom = index === undefined ? undefined : this.sceneAtoms[index];
     if (!atom) {

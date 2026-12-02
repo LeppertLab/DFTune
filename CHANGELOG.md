@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.2.1 (2026-12-02)
+
+### Fixed
+- **Playback bar: the frame slider changed width while scrubbing**, because the counter next to it (`1 / 200 · step 1`) grew and shrank with the numbers. The counter now keeps the width of the longest text it has shown, in digits of equal width.
+
 ## 5.2.0 (2026-12-02)
 
 ### Added

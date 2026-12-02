@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+
 // The bar along the bottom of the viewer for a trajectory: play/pause, the frame slider, the frame counter, the speed
 // (frames per second) and the stride (every Nth frame). Speed and stride are `dftune.viewer` settings: they follow the
 // slider and are kept when it is released.
@@ -24,6 +26,11 @@ export interface PlaybackBarProps {
 }
 
 export function PlaybackBar(p: PlaybackBarProps) {
+  // The counter keeps the width of the longest text it has shown, so the slider next to it does not change size.
+  const text = `${n(p.frame + 1)} / ${n(p.frames)}${p.label ? ` · ${p.label}` : ''}`;
+  const widest = useRef({ frames: p.frames, chars: 0 });
+  if (widest.current.frames !== p.frames) widest.current = { frames: p.frames, chars: 0 };
+  widest.current.chars = Math.max(widest.current.chars, text.length, `${n(p.frames)} / ${n(p.frames)}`.length);
   const keyUp = (key: 'playbackFps' | 'playbackStride') => (e: React.KeyboardEvent) => /^(Arrow|Home|End|Page|Enter)/.test(e.key) && p.onKeep(key);
   return (
     <div className="playback" role="group" aria-label="Trajectory playback">
@@ -45,7 +52,7 @@ export function PlaybackBar(p: PlaybackBarProps) {
         onPointerUp={p.onRelease}
         onKeyUp={(e) => /^(Arrow|Home|End|Page)/.test(e.key) && p.onRelease()}
       />
-      <span className="frame-count" title="Frame number and, when the file gives it, the step or time">
+      <span className="frame-count" style={{ minWidth: `${widest.current.chars}ch` }} title="Frame number and, when the file gives it, the step or time">
         {n(p.frame + 1)} / {n(p.frames)}
         {p.label && <span className="muted"> · {p.label}</span>}
       </span>

@@ -153,6 +153,7 @@ body,
 .playback .frame-count {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  flex: none;
 }
 
 .playback input[type='number'] {

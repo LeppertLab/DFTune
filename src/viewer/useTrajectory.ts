@@ -20,6 +20,8 @@ type Msg = ToWebviewStructure;
 const KEEP = 1500;
 /** Frames asked for ahead of a playing trajectory. */
 const AHEAD = 48;
+/** Most frames skipped between two drawn ones when drawing cannot keep up. */
+const MAX_SKIP = 12;
 
 export interface Trajectory {
   header: TrajectoryHeader;
@@ -155,28 +157,42 @@ export function useTrajectory(args: TrajectoryArgs) {
 
   const loop = useCallback(() => {
     let last = performance.now();
+    /** When the counter of the bar was last updated (it need not follow every frame). */
+    let counted = 0;
     const step = () => {
       const now = performance.now(); // not the timestamp of requestAnimationFrame, which can be a frame older
       if (mode.current !== 'playing') return;
       raf.current = requestAnimationFrame(step);
       const { fps, stride } = a.current;
-      if (now - last < 1000 / Math.max(1, fps) - 2) return;
+      const interval = 1000 / Math.max(1, fps);
+      if (now - last < interval - 2) return;
       const t = trajRef.current;
       if (!t) return;
-      const next = shownRef.current + Math.max(1, stride);
-      if (next > t.header.frames - 1) {
+      const by = Math.max(1, stride);
+      // When drawing takes longer than the interval the frames in between are skipped, so that the speed stays the asked one.
+      const behind = Math.min(MAX_SKIP, Math.max(1, Math.round((now - last) / interval)));
+      let next = shownRef.current + by * behind;
+      if (shownRef.current + by > t.header.frames - 1) {
         endLive(); // stops at the last frame
         return;
       }
+      next = Math.min(next, t.header.frames - 1);
       // A frame asked for long ago and never received (a reply lost) is asked for again.
       const since = pending.current.get(next);
       if (since !== undefined && now - since > 1500) pending.current.delete(next);
-      request(Array.from({ length: AHEAD }, (_, k) => next + k * Math.max(1, stride)));
-      if (!cache.current.has(next)) return; // not here yet: wait for it
+      request(Array.from({ length: AHEAD }, (_, k) => next + k * by));
+      if (!cache.current.has(next)) {
+        // Not here yet: take the following frame if that is, else wait.
+        next = shownRef.current + by;
+        if (!cache.current.has(next)) return;
+      }
       last = now;
       shownRef.current = next;
       drawLive(next);
-      setShown(next);
+      if (now - counted > 100) {
+        counted = now;
+        setShown(next);
+      }
     };
     raf.current = requestAnimationFrame(step);
   }, [endLive, request]);
@@ -262,7 +278,8 @@ export function useTrajectory(args: TrajectoryArgs) {
         const w = waiters.current;
         waiters.current = [];
         w.forEach((fn) => fn());
-        setVersion((n) => n + 1);
+        // Only a paused picture waits for frames to draw; playing and scrubbing read the cache themselves.
+        if (mode.current === 'idle') setVersion((n) => n + 1);
         return true;
       }
       if (msg.type === 'select-trajectory') {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.1.5 (2026-12-02)
+
+### Fixed
+- **Trajectory playback froze at high speeds** (60 fps on a 188-atom cell, where drawing a frame takes longer than 16 ms). Playback now keeps the asked speed by skipping the frames it has no time to draw, instead of drawing every frame later and later. The frame counter of the bar updates ten times a second instead of at every frame, and arriving frames no longer redraw the viewer while it is playing.
+
 ## 5.1.4 (2026-12-02)
 
 ### Fixed

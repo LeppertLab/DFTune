@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.3.2 (2026-12-02)
+
+### Fixed
+- **Trajectory playback ended in a "Loading frames…" screen** after playing for about 20 seconds. Once 1,500 frames were held, the frames farthest from the playing one were dropped, including the one the paused picture is drawn from, and the viewer had nothing to draw. That frame is now kept, and a frame that is not there yet keeps the last picture on screen.
+
 ## 5.3.1 (2026-12-02)
 
 ### Fixed

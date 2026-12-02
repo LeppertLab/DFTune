@@ -47,6 +47,8 @@ export function useTrajectory(args: TrajectoryArgs) {
   const [traj, setTraj] = useState<Trajectory>();
   /** The frame the full picture shows (and that a paused trajectory is at). */
   const [frame, setFrame] = useState(args.initialFrame);
+  const frameRef = useRef(args.initialFrame);
+  frameRef.current = frame;
   /** The frame shown while live (playing or dragging the slider). */
   const [shown, setShown] = useState(args.initialFrame);
   const [live, setLive] = useState(false);
@@ -100,7 +102,8 @@ export function useTrajectory(args: TrajectoryArgs) {
 
   const dropFar = (around: number) => {
     if (cache.current.size <= KEEP) return;
-    const far = [...cache.current.keys()].sort((x, y) => Math.abs(y - around) - Math.abs(x - around));
+    // The frame of the paused picture stays (the viewer is drawn from it, also while the trajectory plays).
+    const far = [...cache.current.keys()].filter((k) => k !== frameRef.current).sort((x, y) => Math.abs(y - around) - Math.abs(x - around));
     for (const k of far.slice(0, cache.current.size - KEEP)) cache.current.delete(k);
   };
 
@@ -358,7 +361,11 @@ export function useTrajectory(args: TrajectoryArgs) {
   }, []);
 
   const data = cache.current.get(frame);
-  const structure = useMemo(() => (traj && data ? frameStructure(traj.header, data) : undefined), [traj, data]);
+  const made = useMemo(() => (traj && data ? frameStructure(traj.header, data) : undefined), [traj, data]);
+  // A frame still on its way keeps the last picture instead of blanking the viewer.
+  const last = useRef<typeof made>();
+  if (made) last.current = made;
+  const structure = made ?? (traj ? last.current : undefined);
   const label = cache.current.get(live ? shown : frame)?.label ?? '';
 
   return { traj, frames, frame, shown, live, playing, epoch, atom, structure, label, play, pause, scrub, release, handle };

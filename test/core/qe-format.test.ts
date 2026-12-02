@@ -66,6 +66,17 @@ describe('formatQe', () => {
     expect(formatQe(TRICKY[2])).toBe("&CONTROL\r\n  calculation = 'scf'\r\n\r\n  prefix      = 'a'\r\n/\r\nK_POINTS {gamma}\r\n");
   });
 
+  it('aligns the columns and the comments of a band path with # comments', () => {
+    const before = 'K_POINTS crystal_b\n8\n0      0      0      49  # G\n0.5    0      0.5    21  # X\n0.625  0.25   0.625   0  # U\n0.375  0.375  0.75   64  # K\n0      0      0      60  # G\n0.5    0.5    0.5    24  # L\n0.5    0.25   0.75   24  # W\n0.5    0      0.5     0  # X\n';
+    const out = formatQe('&control\n/\n' + before)!;
+    const lines = out.split('\n').slice(3);
+    expect(lines[1]).toMatch(/^ {2}0 +0 +0 +49 +# G$/);
+    // every comment starts in the same column, and so does every column of numbers
+    const cols = (re: RegExp) => new Set(lines.filter((l) => /^ {2}\d.*#/.test(l)).map((l) => l.search(re)));
+    expect(cols(/#/).size).toBe(1);
+    expect(formatQe(out)).toBe(out);
+  });
+
   it('formats band paths and generic cards', () => {
     const out = formatQe(TRICKY[3])!;
     expect(out).toContain('K_POINTS {tpiba_b}\n  # path\n  3\n  gG  10\n');

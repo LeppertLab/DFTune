@@ -165,7 +165,8 @@ function formatCard(card: QeCard, headerLine: Line): string[] {
     const t = line.text.trim();
     if (t === '') return { kind: 'blank', line, tokens: [] };
     if (t[0] === '!' || t[0] === '#') return { kind: 'comment', line, tokens: [t] };
-    const bang = line.text.indexOf('!');
+    // A trailing comment starts at ! or # (QE reads both).
+    const bang = line.text.search(/[!#]/);
     const data = (bang < 0 ? line.text : line.text.slice(0, bang)).trim();
     return { kind: 'data', line, tokens: data.split(/\s+/), comment: bang < 0 ? undefined : line.text.slice(bang).trimEnd() };
   });

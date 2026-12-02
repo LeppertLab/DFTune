@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.0.3 (2026-12-02)
+
+### Fixed
+- **Quantum ESPRESSO formatter: a `#` comment on a card line** (`0.5 0 0.5 21  # X`) was read as two more values, so a `K_POINTS crystal_b` path lost its column alignment (issue #1). Only `!` ended the data before; both `!` and `#` do now, and the columns and the comments line up.
+
 ## 5.0.2 (2026-12-02)
 
 ### Changed

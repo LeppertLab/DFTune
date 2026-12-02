@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.1.4 (2026-12-02)
+
+### Fixed
+- **Trajectory playback: pacing and robustness.** The playback clock now reads `performance.now()` instead of the timestamp of `requestAnimationFrame` (which can lag behind it and delay the first frames), a frame whose reply never arrives is asked for again after 1.5 s instead of stalling playback, and the polyhedra move in their existing GPU buffers instead of making new ones for every frame (which leaked memory while playing).
+
 ## 5.1.3 (2026-12-02)
 
 ### Fixed

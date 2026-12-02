@@ -53,7 +53,8 @@ export function useTrajectory(args: TrajectoryArgs) {
   const [, setVersion] = useState(0);
 
   const cache = useRef(new Map<number, FrameData>());
-  const pending = useRef(new Set<number>());
+  /** Frames asked for and not yet received, with the time they were asked for. */
+  const pending = useRef(new Map<number, number>());
   const waiters = useRef<(() => void)[]>([]);
   const topology = useRef<LiveTopology>();
   const buffer = useRef(new Float32Array(0));
@@ -75,7 +76,8 @@ export function useTrajectory(args: TrajectoryArgs) {
     if (!t) return;
     const want = [...new Set(indices)].filter((i) => i >= 0 && i < t.header.frames && !cache.current.has(i) && !pending.current.has(i));
     if (!want.length) return;
-    want.forEach((i) => pending.current.add(i));
+    const asked = performance.now();
+    want.forEach((i) => pending.current.set(i, asked));
     vscode.postMessage({ type: 'get-frames', indices: want } satisfies FromWebview);
   }, []);
 
@@ -153,7 +155,8 @@ export function useTrajectory(args: TrajectoryArgs) {
 
   const loop = useCallback(() => {
     let last = performance.now();
-    const step = (now: number) => {
+    const step = () => {
+      const now = performance.now(); // not the timestamp of requestAnimationFrame, which can be a frame older
       if (mode.current !== 'playing') return;
       raf.current = requestAnimationFrame(step);
       const { fps, stride } = a.current;
@@ -165,6 +168,9 @@ export function useTrajectory(args: TrajectoryArgs) {
         endLive(); // stops at the last frame
         return;
       }
+      // A frame asked for long ago and never received (a reply lost) is asked for again.
+      const since = pending.current.get(next);
+      if (since !== undefined && now - since > 1500) pending.current.delete(next);
       request(Array.from({ length: AHEAD }, (_, k) => next + k * Math.max(1, stride)));
       if (!cache.current.has(next)) return; // not here yet: wait for it
       last = now;

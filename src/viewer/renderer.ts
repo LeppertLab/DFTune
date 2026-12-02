@@ -31,6 +31,18 @@ export function atomRadius(element: string, scale: number): number {
   return Math.max(0.18, 0.5 * covalentRadius(element)) * scale;
 }
 
+/** Replaces the positions of a geometry, in the buffer it has when the size is the same (a new attribute every frame leaks GPU buffers). */
+function setPositions(g: THREE.BufferGeometry, values: number[]) {
+  const a = g.getAttribute('position') as THREE.BufferAttribute | undefined;
+  if (a && a.array.length === values.length) {
+    (a.array as Float32Array).set(values);
+    a.needsUpdate = true;
+    g.computeBoundingSphere();
+  } else {
+    g.setAttribute('position', new THREE.Float32BufferAttribute(values, 3));
+  }
+}
+
 export class StructureRenderer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -313,9 +325,9 @@ export class StructureRenderer {
         for (const [i, j, k] of poly.triangles) for (const v of [i, j, k]) faces.push(...poly.vertices[v]);
         for (const [i, j] of poly.edges) edges.push(...poly.vertices[i], ...poly.vertices[j]);
       }
-      g.faces.setAttribute('position', new THREE.Float32BufferAttribute(faces, 3));
+      setPositions(g.faces, faces);
       g.faces.computeVertexNormals();
-      g.lines.setAttribute('position', new THREE.Float32BufferAttribute(edges, 3));
+      setPositions(g.lines, edges);
     }
     if (this.cellLine) {
       const R = this.cellLine.repeat;

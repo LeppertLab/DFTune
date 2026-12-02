@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.1.3 (2026-12-02)
+
+### Fixed
+- **Trajectory playback did not advance.** Pressing play showed the first few frames and then stalled: the frames ahead were requested from the one after next, so the next frame itself was never asked for. Playback now requests it, and the 48 frames after it, as it goes.
+
 ## 5.1.2 (2026-12-02)
 
 ### Fixed

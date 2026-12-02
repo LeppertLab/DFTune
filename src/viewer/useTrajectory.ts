@@ -165,7 +165,7 @@ export function useTrajectory(args: TrajectoryArgs) {
         endLive(); // stops at the last frame
         return;
       }
-      request(Array.from({ length: AHEAD }, (_, k) => next + (k + 1) * Math.max(1, stride)));
+      request(Array.from({ length: AHEAD }, (_, k) => next + k * Math.max(1, stride)));
       if (!cache.current.has(next)) return; // not here yet: wait for it
       last = now;
       shownRef.current = next;

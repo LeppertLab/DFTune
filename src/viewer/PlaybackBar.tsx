@@ -12,6 +12,8 @@ export interface PlaybackBarProps {
   playing: boolean;
   fps: number;
   stride: number;
+  loop: boolean;
+  onLoop: (loop: boolean) => void;
   onPlay: () => void;
   onPause: () => void;
   onScrub: (frame: number) => void;
@@ -27,6 +29,9 @@ export function PlaybackBar(p: PlaybackBarProps) {
     <div className="playback" role="group" aria-label="Trajectory playback">
       <button className="play" title={p.playing ? 'Pause' : 'Play'} aria-label={p.playing ? 'Pause' : 'Play'} onClick={p.playing ? p.onPause : p.onPlay}>
         {p.playing ? '❚❚' : '▶'}
+      </button>
+      <button className={`loop${p.loop ? ' on' : ''}`} title={p.loop ? 'Looping: playback starts again after the last frame' : 'Loop: start again after the last frame'} aria-label="Loop" aria-pressed={p.loop} onClick={() => p.onLoop(!p.loop)}>
+        ↻
       </button>
       <input
         className="frame-slider"

@@ -16,11 +16,13 @@ import { useTrajectory } from './useTrajectory';
 /** Per viewer; the checkboxes are `dftune.viewer.*` settings and shared by all viewers. */
 interface UiState {
   repeat: Vec3;
+  /** Playback starts again after the last frame. */
+  loop: boolean;
   /** The frame of a trajectory (0-based). */
   frame: number;
 }
 
-const DEFAULT_UI: UiState = { repeat: [1, 1, 1], frame: 0 };
+const DEFAULT_UI: UiState = { repeat: [1, 1, 1], frame: 0, loop: false };
 
 type Update = Extract<ToWebviewStructure, { type: 'update-structure' }>;
 
@@ -94,6 +96,7 @@ export function ViewerApp() {
     drawOptions: { repeat: ui.repeat, cell: settings.unitCell, atomScale: settings.atomSize, polyOpacity: opacity },
     fps: settings.playbackFps,
     stride: settings.playbackStride,
+    loop: ui.loop,
     initialFrame: ui.frame,
     onFrame: (frame) => setUi((u) => ({ ...u, frame })),
   });
@@ -314,6 +317,8 @@ export function ViewerApp() {
           playing={trajectory.playing}
           fps={settings.playbackFps}
           stride={settings.playbackStride}
+          loop={ui.loop}
+          onLoop={(v) => set('loop', v)}
           onPlay={trajectory.play}
           onPause={trajectory.pause}
           onScrub={trajectory.scrub}

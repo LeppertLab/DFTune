@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.2.0 (2026-12-02)
+
+### Added
+- **Trajectory playback: loop.** The ↻ button in the playback bar makes playback start again after the last frame instead of stopping. It is kept per viewer, like the frame.
+
 ## 5.1.5 (2026-12-02)
 
 ### Fixed

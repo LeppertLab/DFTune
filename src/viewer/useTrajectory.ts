@@ -37,6 +37,8 @@ export interface TrajectoryArgs {
   drawOptions: { repeat: Vec3; cell: boolean; atomScale: number; polyOpacity: number };
   fps: number;
   stride: number;
+  /** Playback starts again after the last frame instead of stopping. */
+  loop: boolean;
   initialFrame: number;
   onFrame: (frame: number) => void;
 }
@@ -173,8 +175,12 @@ export function useTrajectory(args: TrajectoryArgs) {
       const behind = Math.min(MAX_SKIP, Math.max(1, Math.round((now - last) / interval)));
       let next = shownRef.current + by * behind;
       if (shownRef.current + by > t.header.frames - 1) {
-        endLive(); // stops at the last frame
-        return;
+        if (!a.current.loop) {
+          endLive(); // stops at the last frame
+          return;
+        }
+        next = 0; // and starts again
+        shownRef.current = -by;
       }
       next = Math.min(next, t.header.frames - 1);
       // A frame asked for long ago and never received (a reply lost) is asked for again.

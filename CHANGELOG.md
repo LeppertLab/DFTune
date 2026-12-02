@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.2.3 (2026-12-02)
+
+### Fixed
+- **Trajectory playback at the refresh rate of the display (60 fps) drew a frame only every half second**, while the counter and slider ran on. Each played frame asked for a draw in the next animation frame and cancelled the draw asked for before, and the next played frame came before that draw did. Played frames are now drawn at once.
+
 ## 5.2.2 (2026-12-02)
 
 ### Changed

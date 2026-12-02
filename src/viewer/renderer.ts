@@ -338,7 +338,10 @@ export class StructureRenderer {
       const edges = [[0, 1], [0, 2], [0, 3], [1, 4], [1, 5], [2, 4], [2, 6], [3, 5], [3, 6], [4, 7], [5, 7], [6, 7]];
       this.cellLine.line.geometry.setFromPoints(edges.flatMap(([i, j]) => [pts[i], pts[j]]));
     }
-    this.render();
+    // Drawn now, not with `render()`: that asks for a draw in the next animation frame and cancels one asked for before,
+    // and the playback loop calls this once per frame, ahead of it, so at the frame rate of the display nothing was drawn.
+    cancelAnimationFrame(this.frame);
+    this.draw();
   }
 
   /** Ends live drawing (the next `set` draws a frame in full). */

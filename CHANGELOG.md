@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.1.2 (2026-12-02)
+
+### Fixed
+- **Trajectory viewer: large files open.** A 116 MB XDATCAR failed with "The editor could not be opened due to an unexpected error": VS Code does not give documents of more than about 50 MB to extensions, whatever the large-file settings say. The trajectory viewer now reads the file itself (once, and again when it changes on disk) instead of being a text editor. Clicking an atom still selects its line when VS Code can open the file as text, and the cursor of an open text editor still moves the viewer.
+
 ## 5.1.1 (2026-12-02)
 
 ### Fixed

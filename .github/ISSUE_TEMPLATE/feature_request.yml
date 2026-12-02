@@ -1,0 +1,35 @@
+name: Feature request
+description: Suggest a new check, a new code, or an improvement
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - A code that is already supported
+        - Support for a new code
+        - Structure viewer
+        - Structure builder / converter
+        - Settings or editor integration
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation or mistake this would help with, for example a calculation that failed and why.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like DFTune to do?
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Reference
+      description: A link to the code's documentation or source that defines the behaviour (a manual page, a source file, an error message), if you have one.

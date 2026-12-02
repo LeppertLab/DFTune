@@ -1,0 +1,61 @@
+name: Bug report
+description: Something in DFTune is wrong, missing a check, or flags a valid input
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. A small input file that shows the problem is the most useful thing you can attach.
+  - type: dropdown
+    id: code
+    attributes:
+      label: Which code or feature?
+      options:
+        - VASP (INCAR, KPOINTS, POSCAR, POTCAR)
+        - Quantum ESPRESSO (pw.x, ph.x, post-processing)
+        - EPW
+        - BerkeleyGW
+        - CASTEP
+        - ABINIT
+        - MolGW
+        - Structure viewer
+        - Structure builder / converter
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include the message or diagnostic you see, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: Input file (a minimal example)
+      description: Paste the lines that trigger it. Remove anything private. For a viewer problem, the structure file or a screenshot helps.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: DFTune version
+      placeholder: e.g. 5.0.2
+    validations:
+      required: true
+  - type: dropdown
+    id: editor
+    attributes:
+      label: Editor
+      options:
+        - VS Code
+        - VSCodium
+        - VS Code with Remote-SSH
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: e.g. Ubuntu 24.04, Windows 11, macOS 15

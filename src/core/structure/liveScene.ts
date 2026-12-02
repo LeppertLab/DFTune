@@ -35,6 +35,17 @@ export interface LiveTopology {
   polyhedra: LivePolyhedron[];
   /** How many frames it was made from. */
   samples: number;
+  /** Fractional positions (3 per atom) of the first sample, which a frame is followed from (see `livePositions`). */
+  ref: Float64Array;
+  /** Whole cells (3 per atom) from the wrapped to the raw position of the first sample. */
+  refCell: Float64Array;
+}
+
+const minImage = (d: number) => d - Math.round(d);
+
+/** The frame as continuous with `ref`: each atom moves the shortest way from its reference position. */
+function followed(s: ViewStructure, ref: ViewStructure): ViewStructure {
+  return { ...s, atoms: s.atoms.map((a, i) => ({ ...a, frac: a.frac.map((x, d) => ref.atoms[i].frac[d] + minImage(x - ref.atoms[i].frac[d])) as Vec3 })) };
 }
 
 const slotKey = (atom: number, shift: Vec3) => `${atom}:${shift[0]},${shift[1]},${shift[2]}`;
@@ -59,8 +70,21 @@ export function sampleTopology(samples: ViewStructure[], options: SceneOptions, 
   const bondCount = new Map<string, { a: string; b: string; n: number }>();
   const polyCount = new Map<string, { n: number; first: { centre: string; corners: string[]; triangles: [number, number, number][]; edges: [number, number][]; element: string } }>();
   const info = new Map<string, { atom: number; shift: Vec3; element: string }>();
-  for (const s of samples) {
+  const first = samples[0];
+  const refCell = new Float64Array(first.atoms.length * 3);
+  const ref = new Float64Array(first.atoms.length * 3);
+  first.atoms.forEach((a, i) => a.frac.forEach((x, d) => ((ref[3 * i + d] = x), (refCell[3 * i + d] = Math.round(x - wrap(x))))));
+  for (const raw of samples) {
+    // Every sample is made continuous with the first, and its image shifts counted from the first one's cells, so
+    // that an atom on a cell face is the same slot in every sample however it wraps.
+    const s = followed(raw, first);
+    const move = (atom: number, shift: Vec3): Vec3 =>
+      [0, 1, 2].map((d) => {
+        const x = s.atoms[atom].frac[d];
+        return shift[d] + refCell[3 * atom + d] - Math.round(x - wrap(x));
+      }) as Vec3;
     const scene = buildScene(s, options);
+    scene.atoms.forEach((a) => (a.shift = move(a.atom, a.shift)));
     const keys = scene.atoms.map((a) => slotKey(a.atom, a.shift));
     scene.atoms.forEach((a, i) => {
       info.set(keys[i], { atom: a.atom, shift: a.shift, element: a.element });
@@ -78,8 +102,9 @@ export function sampleTopology(samples: ViewStructure[], options: SceneOptions, 
     if (options.polyhedra !== false) {
       for (const poly of buildPolyhedra(scene, polyhedraCentres)) {
         if (!poly.cornerIds.length) continue;
-        const corners = poly.cornerIds.map((c) => slotKey(c.atom, c.shift));
-        corners.forEach((c, i) => info.set(c, { atom: poly.cornerIds[i].atom, shift: poly.cornerIds[i].shift, element: s.atoms[poly.cornerIds[i].atom].element }));
+        const ids = poly.cornerIds.map((c) => ({ atom: c.atom, shift: move(c.atom, c.shift) }));
+        const corners = ids.map((c) => slotKey(c.atom, c.shift));
+        corners.forEach((c, i) => info.set(c, { atom: ids[i].atom, shift: ids[i].shift, element: s.atoms[ids[i].atom].element }));
         const id = `${keys[poly.centre]}>${[...corners].sort().join(',')}`;
         const hit = polyCount.get(id);
         if (hit) hit.n++;
@@ -106,18 +131,21 @@ export function sampleTopology(samples: ViewStructure[], options: SceneOptions, 
     if (!need(v.n)) continue;
     polyhedra.push({ element: v.first.element, centre: slotOf(v.first.centre), corners: v.first.corners.map(slotOf), triangles: v.first.triangles, edges: v.first.edges });
   }
-  return { slots, bonds, polyhedra, samples: k };
+  return { slots, bonds, polyhedra, samples: k, ref, refCell };
 }
 
 /**
- * Cartesian position (Å) of every slot for one frame: the atom's fractional position wrapped into the cell, plus the
- * slot's shift. `out` is reused when given (3 numbers per slot).
+ * Cartesian position (Å) of every slot for one frame: the atom's fractional position, followed from the first sample
+ * by the shortest way (so atoms do not jump when they cross a cell face), plus the slot's shift. `out` is reused when given (3 numbers per slot).
  */
 export function livePositions(topology: LiveTopology, frac: ArrayLike<number>, lattice: Cell3, out?: Float32Array): Float32Array {
   const result = out && out.length >= topology.slots.length * 3 ? out : new Float32Array(topology.slots.length * 3);
   const f: Vec3 = [0, 0, 0];
   topology.slots.forEach((slot, i) => {
-    for (let d = 0; d < 3; d++) f[d] = wrap(frac[3 * slot.atom + d]) + slot.shift[d];
+    for (let d = 0; d < 3; d++) {
+      const r = topology.ref[3 * slot.atom + d];
+      f[d] = r + minImage(frac[3 * slot.atom + d] - r) - topology.refCell[3 * slot.atom + d] + slot.shift[d];
+    }
     const c = toCart(f, lattice);
     result[3 * i] = c[0];
     result[3 * i + 1] = c[1];

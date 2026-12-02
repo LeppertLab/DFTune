@@ -96,3 +96,24 @@ describe('live scene', () => {
     expect(sampleTopology([a, b], options).bonds.length).toBe(sampleTopology([a, a], options).bonds.length);
   });
 });
+
+describe('live playback of a real trajectory', () => {
+  it('keeps bonds and polyhedra short while atoms jitter across cell faces', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { indexTrajectory, readFrameData, frameStructure, trajectoryHeader } = await import('../../src/core');
+    const text = readFileSync('demo/09-trajectories/XDATCAR_short', 'utf8');
+    const index = indexTrajectory(text, 'xdatcar');
+    if ('error' in index) throw new Error(index.error);
+    const header = trajectoryHeader(index);
+    const opts = { repeat: [1, 1, 1], bonds: true, polyhedra: true, searchMargin: 0.5, searchDepth: 4, bondTolerance: 0.6, bondLengths: {}, adaptiveBonds: true } as never;
+    const top = sampleTopology(sampleFrames(0, header.frames, 100, 5).map((i) => frameStructure(header, readFrameData(text, index, i))), opts);
+    expect(top.bonds.length).toBeGreaterThan(300);
+    for (const f of [0, 40, 99, 180]) {
+      const d = readFrameData(text, index, f);
+      const p = livePositions(top, d.positions, d.lattice);
+      const dist = (a: number, b: number) => Math.hypot(p[3 * a] - p[3 * b], p[3 * a + 1] - p[3 * b + 1], p[3 * a + 2] - p[3 * b + 2]);
+      for (const [a, b] of top.bonds) expect(dist(a, b)).toBeLessThan(4.5);
+      for (const poly of top.polyhedra) for (const c of poly.corners) expect(dist(poly.centre, c)).toBeLessThan(4.5);
+    }
+  });
+});

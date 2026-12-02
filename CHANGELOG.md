@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.1.1 (2026-12-02)
+
+### Fixed
+- **Trajectory playback: stray bonds, polyhedra and atoms while playing.** Atoms sitting on a cell face (the slab surfaces of a perovskite) wrap to the other side of the cell from one frame to the next, and the fixed bonds then stretched across the cell. A frame is now followed continuously from the first sampled frame, and the sampled frames count an atom on a face as the same atom whichever side it wraps to. Pausing already drew the frame correctly.
+
 ## 5.1.0 (2026-12-02)
 
 ### Added

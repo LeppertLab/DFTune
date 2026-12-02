@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.3.1 (2026-12-02)
+
+### Fixed
+- **Structure viewer: orbiting depended on the mouse.** The rotation of the trackball used only the last mouse event of each frame, so a mouse that reports 1000 times a second turned the structure a fraction as far as one that reports 125 times (or a touchpad) for the same movement. The movement of all the events of a frame is now added up, and every pointing device turns the structure the same way. (`dftune.viewer.rotateSpeed` from 5.3.0 stays.)
+
 ## 5.3.0 (2026-12-02)
 
 ### Added

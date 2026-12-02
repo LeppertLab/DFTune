@@ -74,6 +74,8 @@ export class StructureRenderer {
   /** The controls apply pointer moves in update(): run it every frame while the pointer is down. */
   private loop = 0;
   private interacting = false;
+  /** Where the pointer was at the last update of the controls, while moves since then are being added up. */
+  private heldPrev?: THREE.Vector2;
 
   constructor(private readonly host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -102,9 +104,21 @@ export class StructureRenderer {
     this.controls.rotateSpeed = 3;
     this.controls.zoomSpeed = 1.5;
     this.controls.staticMoving = true;
+    // TrackballControls turns by the last mouse event's movement only: with a mouse that reports 1000 times a second
+    // (several events per frame) the structure turned a fraction as far as with one that reports 125 times. Keep the
+    // position from before the first event of a frame, so that the whole movement of the frame is used.
+    const internals = this.controls as unknown as { _onMouseMove: (e: PointerEvent) => void; _movePrev: THREE.Vector2 };
+    const onMouseMove = internals._onMouseMove.bind(this.controls);
+    internals._onMouseMove = (e) => {
+      const held = this.heldPrev;
+      onMouseMove(e);
+      if (held) internals._movePrev.copy(held);
+      else this.heldPrev = internals._movePrev.clone();
+    };
     this.controls.addEventListener('change', () => this.draw());
     this.controls.addEventListener('start', () => {
       cancelAnimationFrame(this.glide);
+      this.heldPrev = undefined;
       this.interacting = true;
       this.tick();
     });
@@ -482,6 +496,7 @@ export class StructureRenderer {
       const distance = this.camera.position.distanceTo(this.controls.target);
       this.controls.panSpeed = distance > 0 ? this.renderer.domElement.clientWidth / distance : 1;
       this.controls.update();
+      this.heldPrev = undefined;
       this.loop = this.interacting ? requestAnimationFrame(step) : 0;
     };
     this.loop = requestAnimationFrame(step);

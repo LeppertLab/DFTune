@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.4.1 (2026-12-16)
+
+### Fixed
+- **Structure viewer: atoms are numbered within their species when hovered** (issue #3). The first iodide after eight Pb atoms showed as `I #9`; it now shows `I #1 · atom 9`, like the hover in the text editor.
+
 ## 5.4.0 (2026-12-02)
 
 ### Added

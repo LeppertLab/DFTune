@@ -414,10 +414,14 @@ function Summary({ structure }: { structure: ViewStructure }) {
 
 function AtomTip({ structure, atom, frac, cart, image, outside }: { structure: ViewStructure; atom: number; frac: Vec3; cart: Vec3; image: boolean; outside: boolean }) {
   const a = structure.atoms[atom];
+  // Numbered within its species, like the text hover ("Atom 9: I #1"); the file's atom number after it.
+  let same = 0;
+  for (let i = 0; i <= atom; i++) if (structure.atoms[i].label === a.label) same++;
   return (
     <>
-      <b>{a.element}</b> #{atom + 1}
+      <b>{a.element}</b> #{same}
       {a.label !== a.element && ` (${a.label})`}
+      <span className="muted"> · atom {atom + 1}</span>
       {image && <span className="muted"> · {outside ? 'outside the cell' : 'image'}</span>}
       <br />
       frac {frac.map((x) => fmt(x)).join('  ')}

@@ -82,7 +82,7 @@ function plain(s) {
 }
 
 // Wiki pages that are categorized as INCAR tags but are not tags themselves.
-const NOT_TAGS = new Set(['Profiling', 'NMRCAR.magres', 'NICS', 'POSNICS']);
+const NOT_TAGS = new Set(['Profiling', 'NMRCAR.magres', 'NICS', 'POSNICS', 'SHAKETOLSOF', 'WAVEDER', 'TITEL', 'ZVAL', 'ENMIN', 'EAUG', 'LEXCH']);
 
 const NB = /\{\{NB\|(\w+)\|((?:[^{}]|\{\{[^{}]*\}\})*)\}\}/g;
 
@@ -159,7 +159,19 @@ function conditionalDefault(text) {
   return parts.join('; ');
 }
 
-const titles = (await categoryTitles('Category:INCAR_tag')).filter((t) => !NOT_TAGS.has(t));
+/** Pages that use the TAGDEF template: a few tag pages (NCSHMEM) lack the INCAR tag category. */
+async function templateTitles(template) {
+  const found = [];
+  let cont = {};
+  do {
+    const j = await query({ action: 'query', list: 'embeddedin', eititle: template, eilimit: '500', einamespace: '0', ...cont });
+    found.push(...j.query.embeddedin.map((m) => m.title));
+    cont = j.continue;
+  } while (cont);
+  return found;
+}
+
+const titles = [...new Set([...(await categoryTitles('Category:INCAR_tag')), ...(await templateTitles('Template:TAGDEF')).filter((t) => /^[A-Z][A-Z0-9_ ]*$/.test(t))])].filter((t) => !NOT_TAGS.has(t));
 const contents = await pageContents(titles);
 const wikiCategories = await pageCategories(titles);
 const tags = [];

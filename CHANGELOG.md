@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.4.2 (2026-12-17)
+
+### Fixed
+- **VASP: `NCSHMEM` and 14 other tags are no longer flagged as undocumented** (issue #5). Their wiki pages lack the *INCAR tag* category the tag list was built from; the generator now also takes the pages that define a tag (`NCSHMEM`, `NCORES_PER_BAND`, `LORBITALREAL`, `CSVR_PERIOD`, `NHC_PERIOD`, `ESF_*`, `MSDGW_*`, `ELPH_KPAR`, `DAMP_NEWTON`, `LOCALIZED_BASIS`, `WPLASMAI`).
+
 ## 5.4.1 (2026-12-16)
 
 ### Fixed

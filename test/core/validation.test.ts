@@ -95,6 +95,11 @@ describe('validation', () => {
     ]);
   });
 
+  it('knows tags whose wiki page lacks the INCAR tag category (issue #5)', () => {
+    const ds = validate(parseIncar('NCSHMEM = 48\nNCORES_PER_BAND = 4\nLORBITALREAL = .TRUE.\n'));
+    expect(ds.filter((d) => d.code === 'unknown-tag')).toEqual([]);
+  });
+
   it('warns about deprecated tags', () => {
     const ds = validate(parseIncar('ML_ISTART = 0\nENAUG = 600\n'));
     expect(ds.filter((d) => d.code === 'deprecated').map((d) => d.message)).toEqual([

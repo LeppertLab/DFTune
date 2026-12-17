@@ -25,8 +25,10 @@ const ok = (r: TrajectoryIndex | { error: string }): TrajectoryIndex => {
 
 describe('XDATCAR', () => {
   it('shows the time of an XDATCAR frame from POTIM and NBLOCK of the INCAR (issue #4)', () => {
-    expect(xdatcarTimeStep('POTIM = 2.0\nNBLOCK = 5\n')).toBe(10);
-    expect(xdatcarTimeStep('POTIM = 1.5\n')).toBe(1.5);
+    expect(xdatcarTimeStep('IBRION = 0\nPOTIM = 2.0\nNBLOCK = 5\n')).toBe(10);
+    expect(xdatcarTimeStep('NSW = 1000\nPOTIM = 1.5\n')).toBe(1.5);
+    expect(xdatcarTimeStep('IBRION = 2\nNSW = 100\nPOTIM = 0.5\n')).toBeUndefined();
+    expect(formatTime(999.96)).toBe('1 ps');
     expect(xdatcarTimeStep('ENCUT = 500\n')).toBeUndefined();
     expect(formatTime(850)).toBe('850 fs');
     expect(formatTime(1250)).toBe('1.25 ps');
@@ -188,6 +190,21 @@ describe('files read by range (too big for one string)', () => {
       const after = ok(await indexTrajectoryFile(source(long), 'xdatcar', undefined, before));
       expect(after.frames).toBe(25);
       expect(Array.from(after.starts)).toEqual(Array.from(ok(indexTrajectory(long, 'xdatcar')).starts));
+    } finally {
+      small(32 * 1024 * 1024);
+    }
+  });
+
+  it('does not reuse offsets when the file was rewritten, and stops when it shrinks', async () => {
+    try {
+      small(100);
+      const before = ok(await indexTrajectoryFile(source(xdatcar(10)), 'xdatcar'));
+      // Another file of the same name, longer, whose bytes at the old offsets are not frame markers.
+      const other = xdatcar(30).replace('Si cell', 'Si cell, a title line that is longer than before');
+      const after = await indexTrajectoryFile(source(other), 'xdatcar', undefined, before);
+      expect(Array.from(ok(after).starts)).toEqual(Array.from(ok(indexTrajectory(other, 'xdatcar')).starts));
+      const shrinking: ByteSource = { size: 10_000, read: async () => '' };
+      expect('error' in (await indexTrajectoryFile(shrinking, 'xyz'))).toBe(true);
     } finally {
       small(32 * 1024 * 1024);
     }

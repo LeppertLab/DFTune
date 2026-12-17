@@ -229,7 +229,8 @@ interface XyzFrame {
 
 /** Femtoseconds as "850 fs", "1.25 ps" or "3.2 ns". */
 export function formatTime(fs: number): string {
-  const [value, unit] = fs >= 1e6 ? [fs / 1e6, 'ns'] : fs >= 1e3 ? [fs / 1e3, 'ps'] : [fs, 'fs'];
+  const rounded = Number(fs.toPrecision(4)); // round first, so 999.96 fs is "1 ps" and not "1,000 fs"
+  const [value, unit] = rounded >= 1e6 ? [rounded / 1e6, 'ns'] : rounded >= 1e3 ? [rounded / 1e3, 'ps'] : [rounded, 'fs'];
   return `${Number(value.toPrecision(4)).toLocaleString('en-US', { maximumFractionDigits: 3 })} ${unit}`;
 }
 
@@ -238,6 +239,10 @@ export function xdatcarTimeStep(incar: string): number | undefined {
   const tags = parseIncar(incar).tags;
   const potim = tags.get('POTIM') ? parseReal(tags.get('POTIM')!.value) : undefined;
   if (!potim || potim <= 0) return undefined;
+  // POTIM is a time step only in molecular dynamics (IBRION = 0, the default for NSW > 1); in a relaxation it scales the step.
+  const ibrion = tags.get('IBRION') ? parseReal(tags.get('IBRION')!.value) : undefined;
+  const nsw = tags.get('NSW') ? parseReal(tags.get('NSW')!.value) : undefined;
+  if ((ibrion ?? ((nsw ?? 0) > 1 ? 0 : -1)) !== 0) return undefined;
   const nblock = tags.get('NBLOCK') ? parseReal(tags.get('NBLOCK')!.value) : undefined;
   return potim * (nblock && nblock >= 1 ? Math.round(nblock) : 1);
 }
@@ -368,6 +373,21 @@ export interface ByteSource {
 export const scanSettings = { chunk: 32 * 1024 * 1024 };
 const OVERLAP = 256;
 
+/** The most read to understand the first (or last) frame. */
+const HEAD_LIMIT = 64 * 1024 * 1024;
+
+/** The title came through Latin-1: turn its bytes back into UTF-8 text. */
+function withTitle<T extends TrajectoryIndex | { error: string }>(r: T): T {
+  if ('title' in r && /[\u0080-\u00ff]/.test(r.title)) {
+    try {
+      r.title = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(r.title, (c) => c.charCodeAt(0)));
+    } catch {
+      // not UTF-8: keep it as read
+    }
+  }
+  return r;
+}
+
 /** Offsets of the lines with `Direct configuration` that start at `from` or later. */
 async function scanXdatcar(src: ByteSource, from: number, onProgress?: (done: number) => void): Promise<number[]> {
   const starts: number[] = [];
@@ -395,6 +415,7 @@ async function scanXyz(src: ByteSource, onProgress?: (done: number) => void): Pr
   let stop = false;
   while (offset < src.size && !stop) {
     const piece = await src.read(offset, Math.min(scanSettings.chunk, src.size - offset));
+    if (!piece.length) break; // the file got shorter while it was read
     const t = carry + piece;
     const tStart = offset - carry.length;
     offset += piece.length;
@@ -435,19 +456,23 @@ async function scanXyz(src: ByteSource, onProgress?: (done: number) => void): Pr
  */
 export async function indexTrajectoryFile(src: ByteSource, kind: TrajectoryKind, speciesHint?: string[], previous?: TrajectoryIndex, onProgress?: (done: number) => void): Promise<TrajectoryIndex | { error: string }> {
   if (kind === 'xdatcar') {
-    const old = previous?.kind === 'xdatcar' && previous.frames > 0 && previous.starts[previous.frames - 1] <= src.size ? previous : undefined;
+    let old = previous?.kind === 'xdatcar' && previous.frames > 0 && previous.starts[previous.frames - 1] <= src.size ? previous : undefined;
+    // A rewritten file (a restarted run) may be longer than the old one: keep the old offsets only if they still point at a frame.
+    if (old && !/^[ \t]*Direct configuration/.test(await src.read(old.starts[old.frames - 1], 64))) old = undefined;
     const keep = old ? Array.from(old.starts.subarray(0, old.frames - 1)) : [];
     const fresh = await scanXdatcar(src, old ? old.starts[old.frames - 1] : 0, onProgress);
     const starts = [...keep, ...fresh];
-    const head = await src.read(0, starts.length > 1 ? starts[1] : src.size);
-    return xdatcarFromStarts(head, starts, speciesHint);
+    // Say so before reading anything big when there is nothing to show.
+    if (!starts.length) return xdatcarFromStarts('', starts, speciesHint);
+    const head = await src.read(0, starts.length > 1 ? starts[1] : Math.min(src.size, HEAD_LIMIT));
+    return withTitle(xdatcarFromStarts(head, starts, speciesHint));
   }
   const { starts, counts, error } = await scanXyz(src, onProgress);
   if (error) return { error };
   if (!starts.length) return { error: 'This XYZ file has no frames.' };
-  const head = await src.read(0, starts.length > 1 ? starts[1] : src.size);
+  const head = await src.read(0, starts.length > 1 ? starts[1] : Math.min(src.size, HEAD_LIMIT));
   const last = starts.length > 1 ? starts[starts.length - 1] : 0;
-  const tail = starts.length > 1 ? { text: await src.read(last, src.size - last), base: last } : { text: head, base: 0 };
+  const tail = starts.length > 1 ? { text: await src.read(last, Math.min(src.size - last, HEAD_LIMIT)), base: last } : { text: head, base: 0 };
   return xyzFromStarts(starts, counts, head, tail);
 }
 

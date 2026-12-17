@@ -11,7 +11,7 @@ import { ffmpegWorks, VideoExport, type ExportResult } from './videoExport';
 /** Files above this size are read by range instead of as text: VS Code does not open them as text anyway, and a string holds at most ~512 MB. */
 const BIG_FILE = 40 * 1024 * 1024;
 /** Over a virtual file system the whole file must be read, so there is a limit (the longest string Node allows is 512 MB). */
-const WHOLE_FILE_LIMIT = 500 * 1024 * 1024;
+const WHOLE_FILE_LIMIT = 256 * 1024 * 1024;
 
 /**
  * The viewer of an XDATCAR or XYZ trajectory. It reads the file itself instead of being given a text document, because
@@ -87,6 +87,7 @@ export class TrajectoryViewerProvider implements vscode.CustomReadonlyEditorProv
           const bytes = await vscode.workspace.fs.readFile(uri);
           if (mine !== latest) return;
           text = new TextDecoder('utf-8').decode(bytes);
+          void source?.close();
           source = undefined;
           result = indexTrajectory(text, kind, speciesHint);
         }
@@ -177,8 +178,13 @@ export class TrajectoryViewerProvider implements vscode.CustomReadonlyEditorProv
 
     const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.joinPath(uri, '..'), uri.path.split('/').pop() ?? '*'));
     const changed = () => later(500, reindex);
+    // The INCAR next to an XDATCAR sets the time per frame.
+    const incarWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.joinPath(uri, '..'), 'INCAR*'));
     const disposables = [
       watcher,
+      incarWatcher,
+      incarWatcher.onDidChange(changed),
+      incarWatcher.onDidCreate(changed),
       watcher.onDidChange(changed),
       watcher.onDidCreate(changed),
       vscode.workspace.onDidSaveTextDocument((d) => same(d) && changed()),

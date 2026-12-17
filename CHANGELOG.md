@@ -1,9 +1,15 @@
 # Changelog
 
+## 5.6.1 (2026-12-17)
+
+### Fixed
+- **Time per frame only for molecular dynamics.** `POTIM` is a time step only when `IBRION = 0` (the default for `NSW > 1`); in a relaxation it scales the step, so no time is shown there. Editing the `INCAR` next to an XDATCAR now updates the times, and `999.96 fs` reads `1 ps`.
+- **Large trajectories:** a big file that is not a trajectory gives the clear error instead of being read whole; a rewritten XDATCAR (restarted run) is no longer extended from stale offsets; a file that shrinks while indexed no longer hangs the indexing; file handles are closed reliably; non-ASCII titles are shown correctly; the limit over a virtual file system is 256 MB.
+
 ## 5.6.0 (2026-12-17)
 
 ### Added
-- **Trajectory viewer: files of any size.** An XDATCAR or XYZ file of more than 40 MB is no longer read into memory as one text (which failed above ~512 MB). It is indexed by reading through the file in pieces (1.2 GB in about a second, with a progress indicator) and each frame is read by byte offset when needed, so memory stays small whatever the size. A growing XDATCAR (a running simulation) is re-indexed from its last frame only. Needs the file on the machine the editor runs on (also a Remote-SSH, WSL or container window); over a virtual file system the old limit of 500 MB applies, now with a clear message. Clicking an atom cannot select its line in such a file (VS Code cannot open it as text).
+- **Trajectory viewer: files of any size.** An XDATCAR or XYZ file of more than 40 MB is no longer read into memory as one text (which failed above ~512 MB). It is indexed by reading through the file in pieces (1.2 GB in about a second, with a progress indicator) and each frame is read by byte offset when needed, so memory stays small whatever the size. A growing XDATCAR (a running simulation) is re-indexed from its last frame only. Needs the file on the machine the editor runs on (also a Remote-SSH, WSL or container window); over a virtual file system the old limit of 256 MB applies, now with a clear message. Clicking an atom cannot select its line in such a file (VS Code cannot open it as text).
 
 ## 5.5.0 (2026-12-17)
 

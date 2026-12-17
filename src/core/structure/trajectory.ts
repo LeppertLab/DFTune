@@ -11,6 +11,8 @@
 //             atoms are shown in a box around the first frame.
 
 import { elementOf } from '../poscar/elements';
+import { parseIncar } from '../incar/parse';
+import { parseReal } from '../incar/values';
 import { cross, det, type Vec3 } from '../poscar/parse';
 import { readStructure, type ViewStructure } from './view';
 
@@ -38,6 +40,8 @@ export interface TrajectoryIndex extends TrajectoryHeader {
   starts: Float64Array;
   /** XDATCAR with a variable cell: how many lines of header come before each `Direct configuration` line. */
   headerLines: number;
+  /** XDATCAR: femtoseconds per configuration (POTIM × NBLOCK of the INCAR), when known: set by the caller after indexing. */
+  timeStep?: number;
   /** XYZ without a lattice: the corner of the box and its edge lengths. */
   box?: { origin: Vec3; lattice: Cell3 };
 }
@@ -123,7 +127,10 @@ function readXdatcarFrame(text: string, index: TrajectoryIndex, i: number): Fram
   const step = text.slice(start, markEnd).match(/=\s*(\d+)/)?.[1];
   let lattice = index.lattice;
   if (index.variableCell && i > 0) lattice = xdatcarHeaderLattice(text, index, i) ?? lattice;
-  return { positions, lattice, label: step ? `step ${Number(step).toLocaleString('en-US')}` : '' };
+  const parts: string[] = [];
+  if (step) parts.push(`step ${Number(step).toLocaleString('en-US')}`);
+  if (step && index.timeStep) parts.push(formatTime(Number(step) * index.timeStep));
+  return { positions, lattice, label: parts.join(' · ') };
 }
 
 /** The lattice in the header that comes before configuration `i` of an XDATCAR with a variable cell. */
@@ -207,6 +214,21 @@ interface XyzFrame {
   lattice: Cell3;
   periodic: boolean;
   label: string;
+}
+
+/** Femtoseconds as "850 fs", "1.25 ps" or "3.2 ns". */
+export function formatTime(fs: number): string {
+  const [value, unit] = fs >= 1e6 ? [fs / 1e6, 'ns'] : fs >= 1e3 ? [fs / 1e3, 'ps'] : [fs, 'fs'];
+  return `${Number(value.toPrecision(4)).toLocaleString('en-US', { maximumFractionDigits: 3 })} ${unit}`;
+}
+
+/** Femtoseconds per XDATCAR configuration from an INCAR: POTIM × NBLOCK (default 1); undefined without a usable POTIM. */
+export function xdatcarTimeStep(incar: string): number | undefined {
+  const tags = parseIncar(incar).tags;
+  const potim = tags.get('POTIM') ? parseReal(tags.get('POTIM')!.value) : undefined;
+  if (!potim || potim <= 0) return undefined;
+  const nblock = tags.get('NBLOCK') ? parseReal(tags.get('NBLOCK')!.value) : undefined;
+  return potim * (nblock && nblock >= 1 ? Math.round(nblock) : 1);
 }
 
 const fmtNum = (v: string) => {

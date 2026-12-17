@@ -61,6 +61,7 @@ async function readPotcarCached(uri: vscode.Uri): Promise<PotcarEntry[] | undefi
 }
 
 export const findPoscar = (source: vscode.Uri) => findSibling<PoscarInfo>(source, 'POSCAR', readPoscar);
+export const findIncar = (source: vscode.Uri) => findSibling<string>(source, 'INCAR', (t) => t);
 export const findKpoints = (source: vscode.Uri) => findSibling<KpointsInfo>(source, 'KPOINTS', readKpoints);
 
 export async function findPotcar(source: vscode.Uri): Promise<InputFile<PotcarEntry[]> | undefined> {

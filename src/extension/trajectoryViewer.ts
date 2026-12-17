@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
-import { atomOffsets, frameAt, indexTrajectory, readFrameData, trajectoryHeader, trajectoryKindOf, type TrajectoryIndex } from '../core';
+import { xdatcarTimeStep, atomOffsets, frameAt, indexTrajectory, readFrameData, trajectoryHeader, trajectoryKindOf, type TrajectoryIndex } from '../core';
 import { builderHtml } from './builderHtml';
 import { textColumn } from './incarEditor';
-import { findPotcar } from './inputs';
+import { findIncar, findPotcar } from './inputs';
 import type { FromWebview, ToWebviewStructure, TrajectoryFrame } from './messages';
 import { saveViewerSetting, viewerSettings, TRAJECTORY_VIEW_TYPE } from './structureViewer';
 import { ffmpegWorks, VideoExport, type ExportResult } from './videoExport';
@@ -49,10 +49,16 @@ export class TrajectoryViewerProvider implements vscode.CustomReadonlyEditorProv
           const potcar = await findPotcar(uri).catch(() => undefined);
           speciesHint = potcar?.info.map((e) => e.element ?? e.symbol);
         }
+        let timeStep: number | undefined;
+        if (kind === 'xdatcar') {
+          const incar = await findIncar(uri).catch(() => undefined);
+          timeStep = incar ? xdatcarTimeStep(incar.info) : undefined;
+        }
         const bytes = await vscode.workspace.fs.readFile(uri);
         if (mine !== latest) return;
         text = new TextDecoder('utf-8').decode(bytes);
         result = indexTrajectory(text, kind, speciesHint);
+        if (!('error' in result) && timeStep) result.timeStep = timeStep;
       } catch (e) {
         vscode.window.showErrorMessage(`DFTune: could not read ${fileName()}: ${e instanceof Error ? e.message : String(e)}`);
         return;

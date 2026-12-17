@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.5.0 (2026-12-17)
+
+### Added
+- **Trajectory viewer: the time of each frame** (issue #4). For an XDATCAR the counter shows the simulated time after the step, e.g. `step 1,200 · 1.2 ps`: the configuration number × `NBLOCK` × `POTIM`, read from the `INCAR` in the same folder (no time is shown without a `POTIM`). Units switch between fs, ps and ns.
+
 ## 5.4.2 (2026-12-17)
 
 ### Fixed

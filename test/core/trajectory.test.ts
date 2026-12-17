@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { atomOffsets, frameAt, frameStructure, indexTrajectory, readFrameData, readStructure, trajectoryHeader, trajectoryKindOf, type TrajectoryIndex } from '../../src/core';
+import { formatTime, xdatcarTimeStep, atomOffsets, frameAt, frameStructure, indexTrajectory, readFrameData, readStructure, trajectoryHeader, trajectoryKindOf, type TrajectoryIndex } from '../../src/core';
 
 /** An XDATCAR of a two-atom cell: the Si atom moves along x by 0.01 each frame. */
 function xdatcar(frames: number, variable = false): string {
@@ -23,6 +23,19 @@ const ok = (r: TrajectoryIndex | { error: string }): TrajectoryIndex => {
 };
 
 describe('XDATCAR', () => {
+  it('shows the time of an XDATCAR frame from POTIM and NBLOCK of the INCAR (issue #4)', () => {
+    expect(xdatcarTimeStep('POTIM = 2.0\nNBLOCK = 5\n')).toBe(10);
+    expect(xdatcarTimeStep('POTIM = 1.5\n')).toBe(1.5);
+    expect(xdatcarTimeStep('ENCUT = 500\n')).toBeUndefined();
+    expect(formatTime(850)).toBe('850 fs');
+    expect(formatTime(1250)).toBe('1.25 ps');
+    expect(formatTime(3.2e6)).toBe('3.2 ns');
+    const text = xdatcar(5);
+    const idx = ok(indexTrajectory(text, 'xdatcar'));
+    idx.timeStep = 10;
+    expect(readFrameData(text, idx, 2).label).toBe('step 3 · 30 fs');
+  });
+
   it('indexes the frames and reads one', () => {
     const text = xdatcar(5);
     const idx = ok(indexTrajectory(text, 'xdatcar'));

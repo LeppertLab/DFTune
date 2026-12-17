@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.6.2 (2026-12-17)
+
+### Fixed
+- **Large trajectories: the size of the file is read with Node's `stat`**, which follows symbolic links, to decide whether to read it by range. A trajectory reached through a link could be taken for a small file and be read whole, which fails for several GB. A failed read is also logged in full to the developer console.
+
 ## 5.6.1 (2026-12-17)
 
 ### Fixed

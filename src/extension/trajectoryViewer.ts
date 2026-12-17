@@ -1,3 +1,4 @@
+import { promises as fsp } from 'node:fs';
 import * as vscode from 'vscode';
 import { xdatcarTimeStep, atomOffsets, frameAt, indexTrajectory, indexTrajectoryFile, readFrameData, readFrameDataFile, trajectoryHeader, trajectoryKindOf, type TrajectoryIndex } from '../core';
 import { builderHtml } from './builderHtml';
@@ -52,7 +53,8 @@ export class TrajectoryViewerProvider implements vscode.CustomReadonlyEditorProv
       const mine = ++latest;
       let result: ReturnType<typeof indexTrajectory>;
       try {
-        const size = (await vscode.workspace.fs.stat(uri)).size;
+        // Node's stat follows a symbolic link (common on clusters); VS Code's reports the size of the link itself.
+        const size = uri.scheme === 'file' ? (await fsp.stat(uri.fsPath)).size : (await vscode.workspace.fs.stat(uri)).size;
         const byRange = size > BIG_FILE && uri.scheme === 'file';
         if (size > WHOLE_FILE_LIMIT && !byRange) {
           vscode.window.showErrorMessage(`DFTune: ${fileName()} is ${(size / 2 ** 20).toFixed(0)} MB; over this connection the whole file has to be read, which is limited to ${WHOLE_FILE_LIMIT / 2 ** 20} MB. Open it where it is stored (a local or remote window).`);
@@ -94,6 +96,7 @@ export class TrajectoryViewerProvider implements vscode.CustomReadonlyEditorProv
         if (!('error' in result) && timeStep) result.timeStep = timeStep;
       } catch (e) {
         vscode.window.showErrorMessage(`DFTune: could not read ${fileName()}: ${e instanceof Error ? e.message : String(e)}`);
+        console.error('DFTune trajectory read failed', e);
         return;
       }
       if ('error' in result) {

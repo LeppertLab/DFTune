@@ -40,6 +40,9 @@ export interface TrajectoryIndex extends TrajectoryHeader {
   starts: Float64Array;
   /** XDATCAR with a variable cell: how many lines of header come before each `Direct configuration` line. */
   headerLines: number;
+  /** XDATCAR: the step of the first frame and the steps between frames, for frames whose number VASP printed as `*****` (it overflows its field). */
+  stepStart?: number;
+  stepStride?: number;
   /** XDATCAR: femtoseconds per configuration (POTIM × NBLOCK of the INCAR), when known: set by the caller after indexing. */
   timeStep?: number;
   /** XYZ without a lattice: the corner of the box and its edge lengths. */
@@ -87,7 +90,21 @@ function indexXdatcar(text: string, speciesHint?: string[]): TrajectoryIndex | {
 }
 
 /** The index from the offsets of the frames; `text` holds at least everything up to the second frame. */
-function xdatcarFromStarts(text: string, starts: number[], speciesHint?: string[]): TrajectoryIndex | { error: string } {
+function xdatcarFromStarts(text: string, starts: number[], speciesHint?: string[], secondMarker?: string): TrajectoryIndex | { error: string } {
+  const r = xdatcarIndex(text, starts, speciesHint);
+  if ('error' in r) return r;
+  // The step numbers of the first two frames, to continue them where the file has only stars.
+  const stepOf = (line: string) => line.match(/=\s*(\d+)/)?.[1];
+  const a = stepOf(text.slice(starts[0], lineEnd(text, starts[0])));
+  const b = stepOf(secondMarker ?? (starts[1] !== undefined ? text.slice(starts[1], lineEnd(text, starts[1])) : ''));
+  if (a !== undefined) {
+    r.stepStart = Number(a);
+    r.stepStride = b !== undefined && Number(b) > Number(a) ? Number(b) - Number(a) : 1;
+  }
+  return r;
+}
+
+function xdatcarIndex(text: string, starts: number[], speciesHint?: string[]): TrajectoryIndex | { error: string } {
   if (!starts.length) return { error: `This is not an XDATCAR: it has no "${MARK}=" lines.` };
   // The first frame as a POSCAR gives the species, the counts and the lattice.
   const firstEnd = starts[1] ?? text.length;
@@ -129,7 +146,8 @@ function readXdatcarFrame(text: string, index: TrajectoryIndex, i: number, base 
     positions[3 * k + 2] = num(t[2]);
     p = e + 1;
   }
-  const step = text.slice(start, markEnd).match(/=\s*(\d+)/)?.[1];
+  const digits = text.slice(start, markEnd).match(/=\s*(\d+)/)?.[1];
+  const step = digits ?? (index.stepStart !== undefined ? String(index.stepStart + i * (index.stepStride ?? 1)) : undefined);
   let lattice = index.lattice;
   if (index.variableCell && i > 0) lattice = xdatcarHeaderLattice(text, index, i, base) ?? lattice;
   const parts: string[] = [];
@@ -465,7 +483,8 @@ export async function indexTrajectoryFile(src: ByteSource, kind: TrajectoryKind,
     // Say so before reading anything big when there is nothing to show.
     if (!starts.length) return xdatcarFromStarts('', starts, speciesHint);
     const head = await src.read(0, starts.length > 1 ? starts[1] : Math.min(src.size, HEAD_LIMIT));
-    return withTitle(xdatcarFromStarts(head, starts, speciesHint));
+    const second = starts.length > 1 ? await src.read(starts[1], 64) : undefined;
+    return withTitle(xdatcarFromStarts(head, starts, speciesHint, second?.split('\n')[0]));
   }
   const { starts, counts, error } = await scanXyz(src, onProgress);
   if (error) return { error };

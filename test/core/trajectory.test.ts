@@ -39,6 +39,15 @@ describe('XDATCAR', () => {
     expect(readFrameData(text, idx, 2).label).toBe('step 3 · 30 fs');
   });
 
+  it('continues the step numbers where VASP printed stars (and so the time)', () => {
+    const text = xdatcar(4).replace('Direct configuration=     3', 'Direct configuration= ******').replace('Direct configuration=     4', 'Direct configuration= ******');
+    const idx = ok(indexTrajectory(text, 'xdatcar'));
+    idx.timeStep = 2;
+    expect(readFrameData(text, idx, 1).label).toBe('step 2 · 4 fs');
+    expect(readFrameData(text, idx, 2).label).toBe('step 3 · 6 fs');
+    expect(readFrameData(text, idx, 3).label).toBe('step 4 · 8 fs');
+  });
+
   it('indexes the frames and reads one', () => {
     const text = xdatcar(5);
     const idx = ok(indexTrajectory(text, 'xdatcar'));

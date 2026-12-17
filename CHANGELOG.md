@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.6.3 (2026-12-17)
+
+### Fixed
+- **Long XDATCARs: the step and time continue after VASP's `*****`.** VASP prints the configuration number in a fixed-width field; once it overflows the line reads `Direct configuration= ******` and the step (and with it the time) was lost. Such frames now continue the numbering from the first frames of the file (first step and spacing between frames).
+
 ## 5.6.2 (2026-12-17)
 
 ### Fixed

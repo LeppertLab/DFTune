@@ -1,11 +1,17 @@
 import * as vscode from 'vscode';
-import { xdatcarTimeStep, atomOffsets, frameAt, indexTrajectory, readFrameData, trajectoryHeader, trajectoryKindOf, type TrajectoryIndex } from '../core';
+import { xdatcarTimeStep, atomOffsets, frameAt, indexTrajectory, indexTrajectoryFile, readFrameData, readFrameDataFile, trajectoryHeader, trajectoryKindOf, type TrajectoryIndex } from '../core';
 import { builderHtml } from './builderHtml';
 import { textColumn } from './incarEditor';
+import { FileSource } from './fileSource';
 import { findIncar, findPotcar } from './inputs';
 import type { FromWebview, ToWebviewStructure, TrajectoryFrame } from './messages';
 import { saveViewerSetting, viewerSettings, TRAJECTORY_VIEW_TYPE } from './structureViewer';
 import { ffmpegWorks, VideoExport, type ExportResult } from './videoExport';
+
+/** Files above this size are read by range instead of as text: VS Code does not open them as text anyway, and a string holds at most ~512 MB. */
+const BIG_FILE = 40 * 1024 * 1024;
+/** Over a virtual file system the whole file must be read, so there is a limit (the longest string Node allows is 512 MB). */
+const WHOLE_FILE_LIMIT = 500 * 1024 * 1024;
 
 /**
  * The viewer of an XDATCAR or XYZ trajectory. It reads the file itself instead of being given a text document, because
@@ -33,6 +39,8 @@ export class TrajectoryViewerProvider implements vscode.CustomReadonlyEditorProv
     const fileName = () => vscode.workspace.asRelativePath(uri);
     let text = '';
     let index: TrajectoryIndex | undefined;
+    // A file too big for a string is read by range (files on disk only), frame by frame.
+    let source: FileSource | undefined;
     let latest = 0;
     let ready = false;
 
@@ -44,6 +52,12 @@ export class TrajectoryViewerProvider implements vscode.CustomReadonlyEditorProv
       const mine = ++latest;
       let result: ReturnType<typeof indexTrajectory>;
       try {
+        const size = (await vscode.workspace.fs.stat(uri)).size;
+        const byRange = size > BIG_FILE && uri.scheme === 'file';
+        if (size > WHOLE_FILE_LIMIT && !byRange) {
+          vscode.window.showErrorMessage(`DFTune: ${fileName()} is ${(size / 2 ** 20).toFixed(0)} MB; over this connection the whole file has to be read, which is limited to ${WHOLE_FILE_LIMIT / 2 ** 20} MB. Open it where it is stored (a local or remote window).`);
+          return;
+        }
         let speciesHint: string[] | undefined;
         if (kind === 'xdatcar') {
           const potcar = await findPotcar(uri).catch(() => undefined);
@@ -54,10 +68,28 @@ export class TrajectoryViewerProvider implements vscode.CustomReadonlyEditorProv
           const incar = await findIncar(uri).catch(() => undefined);
           timeStep = incar ? xdatcarTimeStep(incar.info) : undefined;
         }
-        const bytes = await vscode.workspace.fs.readFile(uri);
-        if (mine !== latest) return;
-        text = new TextDecoder('utf-8').decode(bytes);
-        result = indexTrajectory(text, kind, speciesHint);
+        if (byRange) {
+          source ??= new FileSource(uri.fsPath);
+          await source.refresh();
+          const reader = source;
+          const previous = index;
+          result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `DFTune: indexing ${fileName()}` }, async (progress) => {
+            let last = 0;
+            return indexTrajectoryFile(reader, kind, speciesHint, previous, (done) => {
+              progress.report({ increment: (done - last) * 100, message: `${Math.round(done * 100)}%` });
+              last = done;
+            });
+          });
+          if (mine !== latest) return;
+          text = '';
+          if ('error' in result) text = await reader.read(0, 2000);
+        } else {
+          const bytes = await vscode.workspace.fs.readFile(uri);
+          if (mine !== latest) return;
+          text = new TextDecoder('utf-8').decode(bytes);
+          source = undefined;
+          result = indexTrajectory(text, kind, speciesHint);
+        }
         if (!('error' in result) && timeStep) result.timeStep = timeStep;
       } catch (e) {
         vscode.window.showErrorMessage(`DFTune: could not read ${fileName()}: ${e instanceof Error ? e.message : String(e)}`);
@@ -136,7 +168,7 @@ export class TrajectoryViewerProvider implements vscode.CustomReadonlyEditorProv
     const select = (offset: number) => {
       if (selectTimer) clearTimeout(selectTimer);
       selectTimer = setTimeout(() => {
-        const at = index && frameAt(text, index, offset);
+        const at = index && !source && frameAt(text, index, offset);
         if (!at || (at.atom === -1 && at.frame === lastFrame)) return;
         lastFrame = at.frame;
         panel.webview.postMessage({ type: 'select-trajectory', frame: at.frame, atom: at.atom } satisfies ToWebviewStructure);
@@ -183,12 +215,16 @@ export class TrajectoryViewerProvider implements vscode.CustomReadonlyEditorProv
           for (const i of msg.indices) {
             if (frames.length >= 400) break;
             if (!Number.isInteger(i) || i < 0 || i >= index.frames) continue;
-            const f = readFrameData(text, index, i);
+            const f = source ? await readFrameDataFile(source, index, i) : readFrameData(text, index, i);
             frames.push({ index: i, positions: Array.from(f.positions), lattice: f.lattice.flat(), label: f.label, ...(f.atoms ? { atoms: f.atoms } : {}) });
           }
           panel.webview.postMessage({ type: 'frames', frames } satisfies ToWebviewStructure);
         }
         if (msg.type === 'reveal-atom' && index) {
+          if (source) {
+            vscode.window.showInformationMessage(`DFTune: ${fileName()} is too large for VS Code to open as text, so the atom's line cannot be shown.`);
+            return;
+          }
           const at = atomOffsets(text, index, msg.frame, msg.atom);
           if (!at) return;
           try {
@@ -208,6 +244,7 @@ export class TrajectoryViewerProvider implements vscode.CustomReadonlyEditorProv
       if (timer) clearTimeout(timer);
       if (selectTimer) clearTimeout(selectTimer);
       latest++;
+      void source?.close();
       void exporting?.cancel().catch(() => undefined);
       disposables.forEach((d) => d.dispose());
     });

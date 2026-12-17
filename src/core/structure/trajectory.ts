@@ -83,6 +83,11 @@ export function indexTrajectory(text: string, kind: TrajectoryKind, speciesHint?
 function indexXdatcar(text: string, speciesHint?: string[]): TrajectoryIndex | { error: string } {
   const starts: number[] = [];
   for (let at = text.indexOf(MARK); at >= 0; at = text.indexOf(MARK, at + MARK.length)) starts.push(text.lastIndexOf('\n', at) + 1);
+  return xdatcarFromStarts(text, starts, speciesHint);
+}
+
+/** The index from the offsets of the frames; `text` holds at least everything up to the second frame. */
+function xdatcarFromStarts(text: string, starts: number[], speciesHint?: string[]): TrajectoryIndex | { error: string } {
   if (!starts.length) return { error: `This is not an XDATCAR: it has no "${MARK}=" lines.` };
   // The first frame as a POSCAR gives the species, the counts and the lattice.
   const firstEnd = starts[1] ?? text.length;
@@ -110,8 +115,8 @@ function indexXdatcar(text: string, speciesHint?: string[]): TrajectoryIndex | {
   };
 }
 
-function readXdatcarFrame(text: string, index: TrajectoryIndex, i: number): FrameData {
-  const start = index.starts[i];
+function readXdatcarFrame(text: string, index: TrajectoryIndex, i: number, base = 0): FrameData {
+  const start = index.starts[i] - base;
   const markEnd = lineEnd(text, start);
   const n = index.atoms.length;
   const positions = new Float32Array(n * 3);
@@ -126,7 +131,7 @@ function readXdatcarFrame(text: string, index: TrajectoryIndex, i: number): Fram
   }
   const step = text.slice(start, markEnd).match(/=\s*(\d+)/)?.[1];
   let lattice = index.lattice;
-  if (index.variableCell && i > 0) lattice = xdatcarHeaderLattice(text, index, i) ?? lattice;
+  if (index.variableCell && i > 0) lattice = xdatcarHeaderLattice(text, index, i, base) ?? lattice;
   const parts: string[] = [];
   if (step) parts.push(`step ${Number(step).toLocaleString('en-US')}`);
   if (step && index.timeStep) parts.push(formatTime(Number(step) * index.timeStep));
@@ -134,15 +139,16 @@ function readXdatcarFrame(text: string, index: TrajectoryIndex, i: number): Fram
 }
 
 /** The lattice in the header that comes before configuration `i` of an XDATCAR with a variable cell. */
-function xdatcarHeaderLattice(text: string, index: TrajectoryIndex, i: number): Cell3 | undefined {
-  let p = index.starts[i];
+function xdatcarHeaderLattice(text: string, index: TrajectoryIndex, i: number, base: number): Cell3 | undefined {
+  const at = index.starts[i] - base;
+  let p = at;
   // Walk back over the header lines (blank lines do not count, as when the frames were counted).
   for (let seen = 0; seen < index.headerLines && p > 0; ) {
     const prev = text.lastIndexOf('\n', p - 2) + 1;
     if (text.slice(prev, p).trim() !== '') seen++;
     p = prev;
   }
-  const header = text.slice(p, index.starts[i]);
+  const header = text.slice(p, at);
   const zeros = '0 0 0\n'.repeat(index.atoms.length);
   const s = readStructure(`${header}Direct\n${zeros}`, 'poscar', index.atoms.map((a) => a.label));
   return 'error' in s ? undefined : s.lattice;
@@ -174,6 +180,11 @@ function indexXyz(text: string): TrajectoryIndex | { error: string } {
     p = lineEnd(text, p) + 1;
     for (let k = 0; k < n && p < text.length; k++) p = lineEnd(text, p) + 1;
   }
+  return xyzFromStarts(starts, counts, text, { text, base: 0 });
+}
+
+/** The index from the offsets and atom counts of the frames; `head` starts at offset 0 and holds the first frame, `tail` the last. */
+function xyzFromStarts(starts: number[], counts: number[], text: string, tail: { text: string; base: number }): TrajectoryIndex | { error: string } {
   if (!starts.length) return { error: 'This XYZ file has no frames.' };
   const first = readXyzFrame(text, starts[0], counts[0], undefined);
   if ('error' in first) return { error: first.error };
@@ -201,7 +212,7 @@ function indexXyz(text: string): TrajectoryIndex | { error: string } {
   }
   // The lattice may change between frames of an extended XYZ file.
   if (first.periodic && starts.length > 1) {
-    const last = readXyzFrame(text, starts[starts.length - 1], counts[counts.length - 1], undefined);
+    const last = readXyzFrame(tail.text, starts[starts.length - 1] - tail.base, counts[counts.length - 1], undefined);
     if (!('error' in last) && last.lattice.some((row, r) => row.some((x, c) => Math.abs(x - first.lattice[r][c]) > 1e-6))) index.variableCell = true;
   }
   return index;
@@ -263,8 +274,8 @@ function readXyzFrame(text: string, start: number, n: number, box: TrajectoryInd
   return { atoms, cart, lattice: cell, periodic, label: parts.join(' · ') };
 }
 
-function readXyzFrameData(text: string, index: TrajectoryIndex, i: number): FrameData {
-  const start = index.starts[i];
+function readXyzFrameData(text: string, index: TrajectoryIndex, i: number, base = 0): FrameData {
+  const start = index.starts[i] - base;
   const header = lineText(text, start, lineEnd(text, start));
   const n = Number(header.trim());
   const f = readXyzFrame(text, start, n, index.box);
@@ -284,10 +295,10 @@ function readXyzFrameData(text: string, index: TrajectoryIndex, i: number): Fram
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The positions, lattice and label of frame `i` (0-based). */
-export function readFrameData(text: string, index: TrajectoryIndex, i: number): FrameData {
+/** The positions, lattice and label of frame `i` (0-based). `text` may be a piece of the file that starts at offset `base`. */
+export function readFrameData(text: string, index: TrajectoryIndex, i: number, base = 0): FrameData {
   const k = Math.min(Math.max(0, Math.floor(i)), index.frames - 1);
-  return index.kind === 'xdatcar' ? readXdatcarFrame(text, index, k) : readXyzFrameData(text, index, k);
+  return index.kind === 'xdatcar' ? readXdatcarFrame(text, index, k, base) : readXyzFrameData(text, index, k, base);
 }
 
 /** The structure of a frame, for `buildScene`. All frames of a trajectory share one bond model. */
@@ -341,4 +352,110 @@ export function frameAt(text: string, index: TrajectoryIndex, offset: number): {
 export function trajectoryHeader(index: TrajectoryIndex): TrajectoryHeader {
   const { kind, frames, atoms, lattice, variableCell, constantAtoms, title } = index;
   return { kind, frames, atoms, lattice, variableCell, constantAtoms, title };
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Files too big to hold as one string (a JavaScript string is limited to about 512 MB): read in pieces, by offset.
+
+/** A file read by byte range. The text is decoded as Latin-1, so an offset in it is a byte offset (the files are ASCII). */
+export interface ByteSource {
+  size: number;
+  read(start: number, length: number): Promise<string>;
+}
+
+/** Bytes read at a time when scanning (a variable so that tests can make it small). */
+export const scanSettings = { chunk: 32 * 1024 * 1024 };
+const OVERLAP = 256;
+
+/** Offsets of the lines with `Direct configuration` that start at `from` or later. */
+async function scanXdatcar(src: ByteSource, from: number, onProgress?: (done: number) => void): Promise<number[]> {
+  const starts: number[] = [];
+  for (let pos = from; pos < src.size; pos += scanSettings.chunk) {
+    const lo = Math.max(0, pos - OVERLAP);
+    const hi = Math.min(src.size, pos + scanSettings.chunk + MARK.length + OVERLAP);
+    const t = await src.read(lo, hi - lo);
+    for (let at = t.indexOf(MARK); at >= 0; at = t.indexOf(MARK, at + MARK.length)) {
+      const abs = lo + at;
+      if (abs < pos || abs >= pos + scanSettings.chunk) continue; // the neighbouring piece finds it
+      starts.push(lo + t.lastIndexOf('\n', at) + 1);
+    }
+    onProgress?.(Math.min(1, (pos + scanSettings.chunk) / src.size));
+  }
+  return starts;
+}
+
+/** Offsets and atom counts of the frames of an XYZ file, line by line through the file. */
+async function scanXyz(src: ByteSource, onProgress?: (done: number) => void): Promise<{ starts: number[]; counts: number[]; error?: string }> {
+  const starts: number[] = [];
+  const counts: number[] = [];
+  let offset = 0;
+  let carry = '';
+  let skip = 0;
+  let stop = false;
+  while (offset < src.size && !stop) {
+    const piece = await src.read(offset, Math.min(scanSettings.chunk, src.size - offset));
+    const t = carry + piece;
+    const tStart = offset - carry.length;
+    offset += piece.length;
+    const eof = offset >= src.size;
+    let p = 0;
+    for (;;) {
+      let e = t.indexOf('\n', p);
+      if (e < 0) {
+        if (!eof || p >= t.length) break;
+        e = t.length;
+      }
+      if (skip > 0) skip--;
+      else {
+        const line = t.slice(p, e).trim();
+        if (line !== '') {
+          const n = /^\d+$/.test(line) ? Number(line) : NaN;
+          if (!Number.isFinite(n)) {
+            if (!starts.length) return { starts, counts, error: 'This is not an XYZ file: the first line must be the number of atoms.' };
+            stop = true;
+            break;
+          }
+          starts.push(tStart + p);
+          counts.push(n);
+          skip = n + 1; // the comment line and the atoms
+        }
+      }
+      p = e + 1;
+    }
+    carry = stop ? '' : t.slice(p);
+    onProgress?.(Math.min(1, offset / src.size));
+  }
+  return { starts, counts };
+}
+
+/**
+ * `indexTrajectory` for a file read by range. `previous` (an index of the same file when it was shorter) lets an XDATCAR
+ * that grows, as during a running simulation, be scanned only from its last frame on.
+ */
+export async function indexTrajectoryFile(src: ByteSource, kind: TrajectoryKind, speciesHint?: string[], previous?: TrajectoryIndex, onProgress?: (done: number) => void): Promise<TrajectoryIndex | { error: string }> {
+  if (kind === 'xdatcar') {
+    const old = previous?.kind === 'xdatcar' && previous.frames > 0 && previous.starts[previous.frames - 1] <= src.size ? previous : undefined;
+    const keep = old ? Array.from(old.starts.subarray(0, old.frames - 1)) : [];
+    const fresh = await scanXdatcar(src, old ? old.starts[old.frames - 1] : 0, onProgress);
+    const starts = [...keep, ...fresh];
+    const head = await src.read(0, starts.length > 1 ? starts[1] : src.size);
+    return xdatcarFromStarts(head, starts, speciesHint);
+  }
+  const { starts, counts, error } = await scanXyz(src, onProgress);
+  if (error) return { error };
+  if (!starts.length) return { error: 'This XYZ file has no frames.' };
+  const head = await src.read(0, starts.length > 1 ? starts[1] : src.size);
+  const last = starts.length > 1 ? starts[starts.length - 1] : 0;
+  const tail = starts.length > 1 ? { text: await src.read(last, src.size - last), base: last } : { text: head, base: 0 };
+  return xyzFromStarts(starts, counts, head, tail);
+}
+
+/** `readFrameData` for a file read by range: only the bytes of the frame are read. */
+export async function readFrameDataFile(src: ByteSource, index: TrajectoryIndex, i: number): Promise<FrameData> {
+  const k = Math.min(Math.max(0, Math.floor(i)), index.frames - 1);
+  // A variable-cell XDATCAR has the cell of the frame in the lines before its marker.
+  const start = Math.max(0, index.starts[k] - (index.variableCell ? 4096 : 0));
+  const end = k + 1 < index.frames ? index.starts[k + 1] : src.size;
+  return readFrameData(await src.read(start, end - start), index, k, start);
 }

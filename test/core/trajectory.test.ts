@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { indexTrajectoryFile, readFrameDataFile, scanSettings, type ByteSource } from '../../src/core';
 import { formatTime, xdatcarTimeStep, atomOffsets, frameAt, frameStructure, indexTrajectory, readFrameData, readStructure, trajectoryHeader, trajectoryKindOf, type TrajectoryIndex } from '../../src/core';
 
 /** An XDATCAR of a two-atom cell: the Si atom moves along x by 0.01 each frame. */
@@ -144,5 +145,56 @@ describe('file names', () => {
     expect(trajectoryKindOf('md.extxyz')).toBe('xyz');
     expect(trajectoryKindOf('traj.XYZ')).toBe('xyz');
     expect(trajectoryKindOf('POSCAR')).toBeUndefined();
+  });
+});
+
+describe('files read by range (too big for one string)', () => {
+  const source = (text: string): ByteSource => ({ size: text.length, read: async (start, length) => text.slice(start, start + length) });
+  const small = (n: number) => {
+    scanSettings.chunk = n;
+  };
+
+  it('indexes and reads exactly as the whole text does, whatever the piece size', async () => {
+    const cases: [string, 'xdatcar' | 'xyz'][] = [[xdatcar(40), 'xdatcar'], [xdatcar(40, true), 'xdatcar'], [xyz(30, true), 'xyz'], [xyz(30, false), 'xyz']];
+    try {
+      for (const [text, kind] of cases) {
+        const whole = ok(indexTrajectory(text, kind));
+        for (const piece of [64, 97, 300, 100000]) {
+          small(piece);
+          const idx = ok(await indexTrajectoryFile(source(text), kind));
+          expect(Array.from(idx.starts)).toEqual(Array.from(whole.starts));
+          expect(idx.variableCell).toBe(whole.variableCell);
+          expect(idx.lattice).toEqual(whole.lattice);
+          for (const i of [0, 1, 17, whole.frames - 1]) {
+            const a = readFrameData(text, whole, i);
+            const b = await readFrameDataFile(source(text), idx, i);
+            expect(b.label).toBe(a.label);
+            expect(b.lattice).toEqual(a.lattice);
+            expect(Array.from(b.positions)).toEqual(Array.from(a.positions));
+          }
+        }
+      }
+    } finally {
+      small(32 * 1024 * 1024);
+    }
+  });
+
+  it('extends the index of a growing XDATCAR from its last frame', async () => {
+    const short = xdatcar(10);
+    const long = xdatcar(25);
+    try {
+      small(100);
+      const before = ok(await indexTrajectoryFile(source(short), 'xdatcar'));
+      const after = ok(await indexTrajectoryFile(source(long), 'xdatcar', undefined, before));
+      expect(after.frames).toBe(25);
+      expect(Array.from(after.starts)).toEqual(Array.from(ok(indexTrajectory(long, 'xdatcar')).starts));
+    } finally {
+      small(32 * 1024 * 1024);
+    }
+  });
+
+  it('reports a file that is not a trajectory', async () => {
+    expect('error' in (await indexTrajectoryFile(source('hello\nworld\n'), 'xdatcar'))).toBe(true);
+    expect('error' in (await indexTrajectoryFile(source('hello\nworld\n'), 'xyz'))).toBe(true);
   });
 });

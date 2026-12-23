@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.6.4 (2026-12-23)
+
+### Fixed
+- **Trajectory viewer: the time was `NBLOCK` times too long** (issue #6). The numbers after `Direct configuration=` are MD steps already (10, 20, 30, … with `NBLOCK = 10`), so the time is step × `POTIM`; step 3,000,000 with `POTIM = 1.5` is 4.5 ns, not 45 ns.
+
 ## 5.6.3 (2026-12-17)
 
 ### Fixed

@@ -43,7 +43,7 @@ export interface TrajectoryIndex extends TrajectoryHeader {
   /** XDATCAR: the step of the first frame and the steps between frames, for frames whose number VASP printed as `*****` (it overflows its field). */
   stepStart?: number;
   stepStride?: number;
-  /** XDATCAR: femtoseconds per configuration (POTIM × NBLOCK of the INCAR), when known: set by the caller after indexing. */
+  /** XDATCAR: femtoseconds per MD step (POTIM of the INCAR), when known: set by the caller after indexing. */
   timeStep?: number;
   /** XYZ without a lattice: the corner of the box and its edge lengths. */
   box?: { origin: Vec3; lattice: Cell3 };
@@ -252,7 +252,7 @@ export function formatTime(fs: number): string {
   return `${Number(value.toPrecision(4)).toLocaleString('en-US', { maximumFractionDigits: 3 })} ${unit}`;
 }
 
-/** Femtoseconds per XDATCAR configuration from an INCAR: POTIM × NBLOCK (default 1); undefined without a usable POTIM. */
+/** Femtoseconds per MD step from an INCAR: POTIM (the XDATCAR numbers its configurations by MD step, 10, 20, … with NBLOCK = 10); undefined without a usable POTIM or when the run is not molecular dynamics. */
 export function xdatcarTimeStep(incar: string): number | undefined {
   const tags = parseIncar(incar).tags;
   const potim = tags.get('POTIM') ? parseReal(tags.get('POTIM')!.value) : undefined;
@@ -261,8 +261,7 @@ export function xdatcarTimeStep(incar: string): number | undefined {
   const ibrion = tags.get('IBRION') ? parseReal(tags.get('IBRION')!.value) : undefined;
   const nsw = tags.get('NSW') ? parseReal(tags.get('NSW')!.value) : undefined;
   if ((ibrion ?? ((nsw ?? 0) > 1 ? 0 : -1)) !== 0) return undefined;
-  const nblock = tags.get('NBLOCK') ? parseReal(tags.get('NBLOCK')!.value) : undefined;
-  return potim * (nblock && nblock >= 1 ? Math.round(nblock) : 1);
+  return potim;
 }
 
 const fmtNum = (v: string) => {

@@ -25,7 +25,8 @@ const ok = (r: TrajectoryIndex | { error: string }): TrajectoryIndex => {
 
 describe('XDATCAR', () => {
   it('shows the time of an XDATCAR frame from POTIM and NBLOCK of the INCAR (issue #4)', () => {
-    expect(xdatcarTimeStep('IBRION = 0\nPOTIM = 2.0\nNBLOCK = 5\n')).toBe(10);
+    // The XDATCAR numbers frames by MD step (10, 20, … for NBLOCK = 10), so NBLOCK does not enter (issue #6).
+    expect(xdatcarTimeStep('IBRION = 0\nPOTIM = 2.0\nNBLOCK = 5\n')).toBe(2);
     expect(xdatcarTimeStep('NSW = 1000\nPOTIM = 1.5\n')).toBe(1.5);
     expect(xdatcarTimeStep('IBRION = 2\nNSW = 100\nPOTIM = 0.5\n')).toBeUndefined();
     expect(formatTime(999.96)).toBe('1 ps');
@@ -35,8 +36,8 @@ describe('XDATCAR', () => {
     expect(formatTime(3.2e6)).toBe('3.2 ns');
     const text = xdatcar(5);
     const idx = ok(indexTrajectory(text, 'xdatcar'));
-    idx.timeStep = 10;
-    expect(readFrameData(text, idx, 2).label).toBe('step 3 · 30 fs');
+    idx.timeStep = 1.5;
+    expect(readFrameData(text, idx, 2).label).toBe('step 3 · 4.5 fs');
   });
 
   it('continues the step numbers where VASP printed stars (and so the time)', () => {
